@@ -3,10 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
     "build": "next build",
-    "start": "next start",
-    "lint": "eslint"
+    "dev": "next dev",
+    "docker:dev": "docker compose up -d",
+    "lint": "eslint",
+    "start": "next start"
   },
   "dependencies": {
     "next": "16.4.6",
