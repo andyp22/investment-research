@@ -1,0 +1,136 @@
+diff --git a/node_modules/fin-ratios/LICENSE b/node_modules/fin-ratios/LICENSE
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/README.md b/node_modules/fin-ratios/README.md
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/fetchers/alphavantage/index.cjs b/node_modules/fin-ratios/dist/fetchers/alphavantage/index.cjs
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/fetchers/alphavantage/index.d.cts b/node_modules/fin-ratios/dist/fetchers/alphavantage/index.d.cts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/fetchers/alphavantage/index.d.ts b/node_modules/fin-ratios/dist/fetchers/alphavantage/index.d.ts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/fetchers/alphavantage/index.js b/node_modules/fin-ratios/dist/fetchers/alphavantage/index.js
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/fetchers/edgar/index.cjs b/node_modules/fin-ratios/dist/fetchers/edgar/index.cjs
+old mode 100644
+new mode 100755
+index ca02494..052f93a
+--- a/node_modules/fin-ratios/dist/fetchers/edgar/index.cjs
++++ b/node_modules/fin-ratios/dist/fetchers/edgar/index.cjs
+@@ -1,7 +1,7 @@
+ 'use strict';
+ 
+ // src/fetchers/edgar/index.ts
+-var COMPANY_TICKERS_URL = "https://data.sec.gov/files/company_tickers.json";
++var COMPANY_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json";
+ var EDGAR_BASE = "https://data.sec.gov/api/xbrl/companyfacts";
+ var HEADERS = {
+   "User-Agent": "fin-ratios/1.0 contact@fin-ratios.dev",
+diff --git a/node_modules/fin-ratios/dist/fetchers/edgar/index.d.cts b/node_modules/fin-ratios/dist/fetchers/edgar/index.d.cts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/fetchers/edgar/index.d.ts b/node_modules/fin-ratios/dist/fetchers/edgar/index.d.ts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/fetchers/edgar/index.js b/node_modules/fin-ratios/dist/fetchers/edgar/index.js
+old mode 100644
+new mode 100755
+index e77fb3f..3c973f8
+--- a/node_modules/fin-ratios/dist/fetchers/edgar/index.js
++++ b/node_modules/fin-ratios/dist/fetchers/edgar/index.js
+@@ -1,5 +1,5 @@
+ // src/fetchers/edgar/index.ts
+-var COMPANY_TICKERS_URL = "https://data.sec.gov/files/company_tickers.json";
++var COMPANY_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json";
+ var EDGAR_BASE = "https://data.sec.gov/api/xbrl/companyfacts";
+ var HEADERS = {
+   "User-Agent": "fin-ratios/1.0 contact@fin-ratios.dev",
+diff --git a/node_modules/fin-ratios/dist/fetchers/fmp/index.cjs b/node_modules/fin-ratios/dist/fetchers/fmp/index.cjs
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/fetchers/fmp/index.d.cts b/node_modules/fin-ratios/dist/fetchers/fmp/index.d.cts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/fetchers/fmp/index.d.ts b/node_modules/fin-ratios/dist/fetchers/fmp/index.d.ts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/fetchers/fmp/index.js b/node_modules/fin-ratios/dist/fetchers/fmp/index.js
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/fetchers/polygon/index.cjs b/node_modules/fin-ratios/dist/fetchers/polygon/index.cjs
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/fetchers/polygon/index.d.cts b/node_modules/fin-ratios/dist/fetchers/polygon/index.d.cts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/fetchers/polygon/index.d.ts b/node_modules/fin-ratios/dist/fetchers/polygon/index.d.ts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/fetchers/polygon/index.js b/node_modules/fin-ratios/dist/fetchers/polygon/index.js
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/fetchers/yahoo/index.cjs b/node_modules/fin-ratios/dist/fetchers/yahoo/index.cjs
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/fetchers/yahoo/index.d.cts b/node_modules/fin-ratios/dist/fetchers/yahoo/index.d.cts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/fetchers/yahoo/index.d.ts b/node_modules/fin-ratios/dist/fetchers/yahoo/index.d.ts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/fetchers/yahoo/index.js b/node_modules/fin-ratios/dist/fetchers/yahoo/index.js
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/financials-DUHxWDPS.d.cts b/node_modules/fin-ratios/dist/financials-DUHxWDPS.d.cts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/financials-DUHxWDPS.d.ts b/node_modules/fin-ratios/dist/financials-DUHxWDPS.d.ts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/hooks/index.cjs b/node_modules/fin-ratios/dist/hooks/index.cjs
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/hooks/index.d.cts b/node_modules/fin-ratios/dist/hooks/index.d.cts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/hooks/index.d.ts b/node_modules/fin-ratios/dist/hooks/index.d.ts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/hooks/index.js b/node_modules/fin-ratios/dist/hooks/index.js
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/index.cjs b/node_modules/fin-ratios/dist/index.cjs
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/index.d.cts b/node_modules/fin-ratios/dist/index.d.cts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/index.d.ts b/node_modules/fin-ratios/dist/index.d.ts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/index.js b/node_modules/fin-ratios/dist/index.js
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/market-DlMw3vK1.d.cts b/node_modules/fin-ratios/dist/market-DlMw3vK1.d.cts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/market-DlMw3vK1.d.ts b/node_modules/fin-ratios/dist/market-DlMw3vK1.d.ts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/quality-score-DC4evvdz.d.cts b/node_modules/fin-ratios/dist/quality-score-DC4evvdz.d.cts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/quality-score-DC4evvdz.d.ts b/node_modules/fin-ratios/dist/quality-score-DC4evvdz.d.ts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/scenario-dcf-BxlBthz7.d.cts b/node_modules/fin-ratios/dist/scenario-dcf-BxlBthz7.d.cts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/fin-ratios/dist/scenario-dcf-BxlBthz7.d.ts b/node_modules/fin-ratios/dist/scenario-dcf-BxlBthz7.d.ts
+old mode 100644
+new mode 100755
