@@ -4,10 +4,12 @@
   "private": true,
   "scripts": {
     "build": "next build",
+    "db:push": "drizzle-kit push",
     "dev": "next dev",
     "docker:dev": "docker compose up -d",
     "lint": "eslint",
-    "start": "next start"
+    "start": "next start",
+    "test": "vitest"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
