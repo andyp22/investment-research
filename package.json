@@ -7,6 +7,7 @@
     "db:push": "drizzle-kit push",
     "dev": "next dev",
     "docker:dev": "docker compose up -d",
+    "extract": "tsx --env-file=.env.local scripts/extract-smoke.ts",
     "lint": "eslint",
     "smoke": "npx tsx scripts/smoke.ts",
     "start": "next start",

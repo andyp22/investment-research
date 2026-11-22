@@ -8,9 +8,10 @@ console.log(
 );
 
 async function main() {
-  const data = await edgar.fetchEdgarFlat("AAPL");
-  console.log("Years returned:", data.length);
-  console.log("Newest record:", data[data.length - 1]);
+  const data = await edgar.fetchEdgarNormalized("AAPL", { numYears: 10 });
+  for (const r of data) {
+    console.log(r.year, r.revenue, r.netIncome, r.grossProfit);
+  }
 }
 
 main().catch(console.error);
