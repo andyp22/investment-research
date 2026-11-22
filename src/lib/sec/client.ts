@@ -1,4 +1,4 @@
-import type { CompanyFacts, TickerEntry } from "./types";
+import type { CompanyFacts, SubmissionsSummary, TickerEntry } from "./types";
 
 export class SecHttpError extends Error {
   constructor(
@@ -28,6 +28,9 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const TICKERS_URL = "https://www.sec.gov/files/company_tickers.json";
 const FACTS_URL = (cik: number) =>
   `https://data.sec.gov/api/xbrl/companyfacts/CIK${String(cik).padStart(10, "0")}.json`;
+
+const SUBMISSIONS_URL = (cik: number) =>
+  `https://data.sec.gov/submissions/CIK${String(cik).padStart(10, "0")}.json`;
 
 /** SEC uses "BRK-B"; many sources write "BRK.B". */
 export function normalizeTicker(ticker: string): string {
@@ -116,5 +119,25 @@ export class SecClient {
 
   getCompanyFacts(cik: number): Promise<CompanyFacts> {
     return this.getJson<CompanyFacts>(FACTS_URL(cik));
+  }
+
+  /** Company profile, including SIC industry code. */
+  async getSubmissions(cik: number): Promise<SubmissionsSummary> {
+    const raw = await this.getJson<{
+      cik?: string | number;
+      name?: string;
+      sic?: string;
+      sicDescription?: string;
+      exchanges?: string[];
+      tickers?: string[];
+    }>(SUBMISSIONS_URL(cik));
+    return {
+      cik,
+      name: raw.name ?? null,
+      sic: raw.sic ? String(raw.sic) : null,
+      sicDescription: raw.sicDescription ?? null,
+      exchanges: raw.exchanges ?? [],
+      tickers: raw.tickers ?? [],
+    };
   }
 }

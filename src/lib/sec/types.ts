@@ -105,3 +105,14 @@ export interface ExtractOptions {
   /** "Now", used for staleness checks. Default: current time. */
   asOf?: Date;
 }
+
+/** The few fields we use from https://data.sec.gov/submissions/CIK##########.json */
+export interface SubmissionsSummary {
+  cik: number;
+  name: string | null;
+  /** Four-digit Standard Industrial Classification code, e.g. "6021" (national banks). */
+  sic: string | null;
+  sicDescription: string | null;
+  exchanges: string[];
+  tickers: string[];
+}
