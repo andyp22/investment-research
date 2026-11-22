@@ -8,6 +8,7 @@
     "dev": "next dev",
     "docker:dev": "docker compose up -d",
     "lint": "eslint",
+    "smoke": "npx tsx scripts/smoke.ts",
     "start": "next start",
     "test": "vitest"
   },
