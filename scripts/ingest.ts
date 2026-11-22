@@ -14,6 +14,10 @@ const USAGE = `Usage:
   npm run ingest -- universe [path/to/sp500.csv]     Load the S&P 500 list (default data/sp500.csv)
   npm run ingest -- facts TICKER [TICKER...]         Fetch SEC facts for specific tickers
   npm run ingest -- facts --all [--max-age-days=7] [--force]
+
+  pnpm ingest universe [path/to/sp500_companies.csv]     Load the S&P 500 list (default data/sp500_companies.csv)
+  pnpm ingest facts TICKER [TICKER...]         Fetch SEC facts for specific tickers
+  pnpm ingest facts --all [--max-age-days=7] [--force]
 `;
 
 async function main() {
@@ -24,7 +28,7 @@ async function main() {
   const client = new SecClient({ userAgent });
 
   if (cmd === "universe") {
-    const path = args[0] ?? "data/sp500.csv";
+    const path = args[0] ?? "data/sp500_companies.csv";
     const entries = parseUniverseCsv(readFileSync(path, "utf8"));
     console.log(`Read ${entries.length} rows from ${path}`);
     const r = await ingestUniverse(db, client, entries);

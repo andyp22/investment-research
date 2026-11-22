@@ -8,13 +8,17 @@
     "dev": "next dev",
     "docker:dev": "docker compose up -d",
     "extract": "tsx --env-file=.env.local scripts/extract-smoke.ts",
+    "fetch:sp500": "npx tsx scripts/fetch-sp500.ts",
     "ingest": "tsx --env-file=.env.local scripts/ingest.ts",
     "lint": "eslint",
+    "refresh:sp500": "pnpm fetch:sp500 && pnpm ingest universe && pnpm ingest facts --all",
     "smoke": "npx tsx scripts/smoke.ts",
     "start": "next start",
     "test": "vitest"
   },
   "dependencies": {
+    "cheerio": "^1.2.0",
+    "domhandler": "^6.0.1",
     "drizzle-orm": "^0.45.4",
     "fin-ratios": "^1.0.2",
     "next": "16.4.6",
