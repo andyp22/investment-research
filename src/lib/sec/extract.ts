@@ -334,7 +334,7 @@ export function validateRecord(r: AnnualRecord): Issue[] {
 }
 
 /** Checks that compare neighbouring years, or the series against today's date. */
-function validateSeries(records: AnnualRecord[], asOf: Date): void {
+export function validateSeries(records: AnnualRecord[], asOf: Date): void {
   for (let k = 1; k < records.length; k++) {
     const prev = records[k - 1]!;
     const cur = records[k]!;

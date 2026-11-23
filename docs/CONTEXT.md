@@ -42,11 +42,12 @@ data/
   sp500_companies.csv       S&P 500 list (Wikipedia/datahub export)
 docs/
   CONTEXT.md                handoff file between chat sessions
-  README.md                 points to other documantations
+  README.md                 points to other documentation
   sp500-data-ingestion.md   setup instructions for loading the S&P 500 universe and SEC facts
 patches/
   fin-ratios+1.0.2.patch    patches node_modules/fin-ratios 1.0.2: edgar fetcher (index.js and index.cjs) COMPANY_TICKERS_URL changed from data.sec.gov to www.sec.gov/files/company_tickers.json (fixes the 404); every other hunk is a file-mode change only
 scripts/
+  asof-smoke.ts             print as-of annual records from sec_facts for chosen tickers and dates; flags look-ahead (LEAK)
   extract-smoke.ts          print annual records for one ticker (checks extractor on live SEC)
   fetch-sp500.ts            scrapes Wikipedia's S&P 500 constituents table with cheerio and writes the CSV (default data/sp500_companies.csv, or argv[2]); no DB access; throws if expected columns are missing or zero rows parse
   ingest.test.ts            Vitest: classify() routing and CSV parsing (parseCsv, parseUniverseCsv); pure functions only, no DB or network
@@ -62,12 +63,15 @@ src/lib/ingest/
   universe.ts               upsert companies + universe_members (re-runnable; marks removed members)
 src/lib/sec/
   annual.ts                 isAnnualFact(): 10-K only, 350-380 day durations, instants have no start
+  asof.ts                   buildRecords(rows, {asOf, numYears, tagPolicy, adjustShares}): pure as-of records; latestFirstFiled(record, fields)
+  asof-db.ts                loadFactRows(companyId), getRecordsAsOf(companyId, options): the only DB reader
+  asof.test.ts              Vitest, 14 tests
   client.ts                 SecClient: User-Agent, 150ms throttle, retries; ticker map (www.sec.gov), companyfacts and submissions (data.sec.gov)
   concepts.ts               XBRL tag priority lists per field; debt and cost tags
   extract.test.ts           Vitest, 15 tests on synthetic fixtures: quarterly/10-Q exclusion, tag fall-through, restatement vs firstFiled, derived gross profit, debt combination, null-not-guessed, validation codes (GROSS_PROFIT_EXCEEDS_REVENUE, MISSING_TOTAL_ASSETS, YEAR_GAP, STALE_SERIES), toFinRatiosSeries
-  extract.ts                extractAnnualRecords(): clean annual records + validation; toFinRatiosSeries()
+  extract.ts                extractAnnualRecords(): clean annual records + validation; toFinRatiosSeries(), validateSeries exported; availableDate deprecated (optional)
   fixtures.ts               synthetic CompanyFacts builders for tests: dur() (duration fact, defaults to 364 days, 10-K), inst() (instant fact), usd(), shares(), makeFacts(), appleLikeFacts() (3 fiscal years, FY18-FY20, with the traps below), plus FY18/FY19/FY20 constants. Numbers are illustrative, not real filings.
-  index.ts                  public API barrel: re-exports SecClient, SecHttpError, normalizeTicker, extractAnnualRecords, toFinRatiosSeries, validateRecord, NUMERIC_FIELDS and the types; adds getAnnualRecords(client, ticker, options?) = ticker lookup + companyfacts fetch + extractAnnualRecords (live-SEC path, bypasses the DB)
+  index.ts                  public API barrel: re-exports SecClient, SecHttpError, normalizeTicker, extractAnnualRecords, toFinRatiosSeries, validateRecord, NUMERIC_FIELDS and the types; adds getAnnualRecords(client, ticker, options?) = ticker lookup + companyfacts fetch + extractAnnualRecords (live-SEC path, bypasses the DB); asof-db.ts is deliberately not re-exported, because importing it needs DATABASE_URL
   rows.test.ts              Vitest, 6 tests on appleLikeFacts(): drops quarterly and 10-Q values, keeps every filing's version of a period, instants have null periodStart, shares unit, untracked tags ignored, TRACKED_TAGS includes debt, cost-of-sales and Revenues tags
   rows.ts                   factsToRows(): reduce payload to tracked annual tags, keep EVERY filing's version
   types.ts                  SEC payload shapes (CompanyFacts, SecFact, SecConcept, TickerEntry), NUMERIC_FIELDS, AnnualRecord (with per-field Provenance and Issues), ExtractionResult, ExtractOptions, SubmissionsSummary
@@ -84,10 +88,12 @@ src/lib/sec/
 - Never mix quarterly and annual values. Group by period END date, not the `fy` field.
 - Latest-filed value reflects restatements; keep `firstFiled` per value to avoid look-ahead.
 - Banks, insurers, REITs must not go through industrial models (route via `scoring_route`).
-- Use one XBRL tag per company across the whole series where possible (JPM switched cash tags between years).
+- Use one XBRL tag per company across the whole series where possible (JPM switched cash tags between years). Tags are chosen once per field per window, by period coverage, using only facts filed by asOf.
 - Null means unknown, not zero (e.g. no debt tagged).
 - Store raw closes; compute split and dividend adjustments from `corporate_actions`.
 - Dates are `YYYY-MM-DD` strings. No top-level await in scripts (CJS output).
+- tagPolicy is "strict" (default: leave a null and add TAG_GAP) or "fallback" (use the other tag and add TAG_SWITCH).
+- Total debt and derived gross profit still fall through per period.
 
 ## Minimum Viable Product Status
 
@@ -95,8 +101,8 @@ src/lib/sec/
 | ---------------------------------- | ----------------------------------------------------------------------------------------- |
 | Local env, Postgres, schema pushed | Done, verified                                                                            |
 | SEC extractor                      | Verified on AAPL (10 clean years) and JPM (banks lack gross profit and debt, as expected) |
-| Universe and facts ingestion       | Written; pure parts tested (28 tests). DB paths NOT yet verified against real runs        |
-| As-of extraction from `sec_facts`  | Not started                                                                               |
+| Universe and facts ingestion       | Written; pure parts tested (28 tests). DB paths verified on AAPL, JPM, WMT, COST          |
+| As-of extraction from `sec_facts`  | Done. The pure logic is tested (14 tests), and the DB path checked on AAPL, JPM and COST. |
 | Price data and splits              | Not started                                                                               |
 | Scoring pipeline (fin-ratios)      | Not started                                                                               |
 | Screener and company UI            | Not started                                                                               |
@@ -117,17 +123,19 @@ src/lib/sec/
 
 ## Known issues and TODO
 
-1. **Share-split distortion:** Apple FY2019 shares show 17,773M vs FY2018 4,755M (4-for-1 split in 2020; older years not restated). Do NOT feed `sharesOutstanding` to scorers until split-adjusted via `corporate_actions`. Add a warning for 2x+ share jumps.
-2. **`availableDate` per record is the wrong shape** (one late-first-reported field, e.g. JPM cash, delayed a whole year to 2019). Replace with per-field as-of queries over `sec_facts`.
-3. **Cash tag inconsistency** across years for the same company (see rules).
-4. Not yet tested: 52/53-week filers (Walmart, Costco, Home Depot), small companies.
-5. Unverified: SEC submissions endpoint returns `sic`/`sicDescription` as assumed.
-6. Survivorship bias: the universe is today's S&P 500. Wikipedia's changes table could rebuild history later.
+1. **Share-split distortion**: older years aren't restated (Apple FY2019 shows 17,773M vs FY2018 4,755M after the 2020 4-for-1 split). SHARES_JUMP warns, and adjustShares in asof.ts is a no-op until corporate_actions exists. Do NOT feed sharesOutstanding to scorers until it is adjusted.
+2. `toFinRatiosSeries` still passes flagged shares through; drop them before scoring.
+3. Home Depot and small companies not yet tested.
+4. Unverified: SEC submissions endpoint returns `sic`/`sicDescription` as assumed.
+5. Survivorship bias: the universe is today's S&P 500. Wikipedia's changes table could rebuild history later.
+6. Decide the strict versus fallback default from real data.
+7. Retire the legacy extractAnnualRecords path, then remove availableDate.
 
 ## Suggested sessions (one chat each; attach this file plus only the files named)
 
-1. As-of extractor refactor (reads `sec_facts`; one-tag-per-series; split-aware shares). Files: `src/lib/sec/*`, `schema.ts`.
-2. Price and corporate-action ingestion (free source; verify terms and reliability). Files: `schema.ts`, `src/lib/ingest/facts.ts`.
+1. **DONE**: As-of extractor refactor (reads sec_facts; one-tag-per-series). Split adjustment is only a hook (adjustShares), finished in session 2. Files: src/lib/sec/\*, schema.ts.
+   1b. Price-source spike (1-2 hours): pull daily prices and splits for about 10 tickers from the candidate free source, compare against known values, and check terms and reliability. Outcome decides session 2.
+2. Price and corporate-action ingestion (free source; verify terms and reliability). Files: `schema.ts`, `src/lib/ingest/facts.ts`, `src/lib/sec/asof.ts`.
 3. Scoring pipeline (safety gates, valuation, quality, improvement signals, snapshots). Files: extractor output types, fin-ratios types.
 4. Entry-trigger signals (momentum vs SPY, trend, volume, earnings-date flag).
 5. UI: ranked candidates table, company detail page, positions.

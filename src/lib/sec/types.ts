@@ -85,7 +85,11 @@ export type AnnualRecord = {
   /** Calendar year of periodEnd. A label only: fiscal-year naming conventions vary by company. */
   year: number;
   /** Earliest date on which every value in this record had been publicly reported. */
-  availableDate: string;
+  /**
+   * @deprecated Record-level date; one late field delays the whole record. Only set by the legacy
+   * extractAnnualRecords path. Use per-field `provenance[f].firstFiled` or `latestFirstFiled()` (asof.ts).
+   */
+  availableDate?: string;
   provenance: Partial<Record<NumericField, Provenance>>;
   issues: Issue[];
   /** False if any error-level issue was found. Unusable records should not be scored. */
