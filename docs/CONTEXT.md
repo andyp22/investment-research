@@ -45,14 +45,17 @@ docs/
   README.md                 points to other documentation
   sp500-data-ingestion.md   setup instructions for loading the S&P 500 universe and SEC facts
 patches/
-  fin-ratios+1.0.2.patch    patches node_modules/fin-ratios 1.0.2: edgar fetcher (index.js and index.cjs) COMPANY_TICKERS_URL changed from data.sec.gov to www.sec.gov/files/company_tickers.json (fixes the 404); every other hunk is a file-mode change only
+  fin-ratios+1.0.2.patch    patches node_modules/fin-ratios 1.0.2: edgar fetcher (index.js and index.cjs) COMPANY_TICKERS_URL changed from data.sec.gov to www.sec.gov/
+                            files/company_tickers.json (fixes the 404); every other hunk is a file-mode change only
 scripts/
   asof-smoke.ts             print as-of annual records from sec_facts for chosen tickers and dates; flags look-ahead (LEAK)
   extract-smoke.ts          print annual records for one ticker (checks extractor on live SEC)
-  fetch-sp500.ts            scrapes Wikipedia's S&P 500 constituents table with cheerio and writes the CSV (default data/sp500_companies.csv, or argv[2]); no DB access; throws if expected columns are missing or zero rows parse
+  fetch-sp500.ts            scrapes Wikipedia's S&P 500 constituents table with cheerio and writes the CSV (default data/sp500_companies.csv, or argv[2]); no DB access;
+                            throws if expected columns are missing or zero rows parse
   ingest.test.ts            Vitest: classify() routing and CSV parsing (parseCsv, parseUniverseCsv); pure functions only, no DB or network
   ingest.ts                 CLI: universe [csv], facts TICKER... | --all [--force] [--max-age-days=N]
-  smoke.ts                  probe of fin-ratios' own exports and its EDGAR fetcher on AAPL (prints revenue, net income, gross profit per year); exploratory only, the app uses extract-smoke.ts instead
+  smoke.ts                  probe of fin-ratios' own exports and its EDGAR fetcher on AAPL (prints revenue, net income, gross profit per year); exploratory only, the app
+                            uses extract-smoke.ts instead
 src/lib/db/
   index.ts                  Shared pg Pool + Drizzle client (exports db, pool, schema); needs DATABASE_URL at import; scripts must call pool.end()
   schema.ts                 Drizzle schema (see below); db/index.ts = pool + client
@@ -68,13 +71,20 @@ src/lib/sec/
   asof.test.ts              Vitest, 14 tests
   client.ts                 SecClient: User-Agent, 150ms throttle, retries; ticker map (www.sec.gov), companyfacts and submissions (data.sec.gov)
   concepts.ts               XBRL tag priority lists per field; debt and cost tags
-  extract.test.ts           Vitest, 15 tests on synthetic fixtures: quarterly/10-Q exclusion, tag fall-through, restatement vs firstFiled, derived gross profit, debt combination, null-not-guessed, validation codes (GROSS_PROFIT_EXCEEDS_REVENUE, MISSING_TOTAL_ASSETS, YEAR_GAP, STALE_SERIES), toFinRatiosSeries
+  extract.test.ts           Vitest, 15 tests on synthetic fixtures: quarterly/10-Q exclusion, tag fall-through, restatement vs firstFiled, derived gross profit, debt
+                            combination, null-not-guessed, validation codes (GROSS_PROFIT_EXCEEDS_REVENUE, MISSING_TOTAL_ASSETS, YEAR_GAP, STALE_SERIES), toFinRatiosSeries
   extract.ts                extractAnnualRecords(): clean annual records + validation; toFinRatiosSeries(), validateSeries exported; availableDate deprecated (optional)
-  fixtures.ts               synthetic CompanyFacts builders for tests: dur() (duration fact, defaults to 364 days, 10-K), inst() (instant fact), usd(), shares(), makeFacts(), appleLikeFacts() (3 fiscal years, FY18-FY20, with the traps below), plus FY18/FY19/FY20 constants. Numbers are illustrative, not real filings.
-  index.ts                  public API barrel: re-exports SecClient, SecHttpError, normalizeTicker, extractAnnualRecords, toFinRatiosSeries, validateRecord, NUMERIC_FIELDS and the types; adds getAnnualRecords(client, ticker, options?) = ticker lookup + companyfacts fetch + extractAnnualRecords (live-SEC path, bypasses the DB); asof-db.ts is deliberately not re-exported, because importing it needs DATABASE_URL
-  rows.test.ts              Vitest, 6 tests on appleLikeFacts(): drops quarterly and 10-Q values, keeps every filing's version of a period, instants have null periodStart, shares unit, untracked tags ignored, TRACKED_TAGS includes debt, cost-of-sales and Revenues tags
+  fixtures.ts               synthetic CompanyFacts builders for tests: dur() (duration fact, defaults to 364 days, 10-K), inst() (instant fact), usd(), shares(),
+                            makeFacts(), appleLikeFacts() (3 fiscal years, FY18-FY20, with the traps below), plus FY18/FY19/FY20 constants. Numbers are illustrative, not
+                            real filings.
+  index.ts                  public API barrel: re-exports SecClient, SecHttpError, normalizeTicker, extractAnnualRecords, toFinRatiosSeries, validateRecord,
+                            NUMERIC_FIELDS and the types; adds getAnnualRecords(client, ticker, options?) = ticker lookup + companyfacts fetch + extractAnnualRecords
+                            (live-SEC path, bypasses the DB); asof-db.ts is deliberately not re-exported, because importing it needs DATABASE_URL
+  rows.test.ts              Vitest, 6 tests on appleLikeFacts(): drops quarterly and 10-Q values, keeps every filing's version of a period, instants have null
+                            periodStart, shares unit, untracked tags ignored, TRACKED_TAGS includes debt, cost-of-sales and Revenues tags
   rows.ts                   factsToRows(): reduce payload to tracked annual tags, keep EVERY filing's version
-  types.ts                  SEC payload shapes (CompanyFacts, SecFact, SecConcept, TickerEntry), NUMERIC_FIELDS, AnnualRecord (with per-field Provenance and Issues), ExtractionResult, ExtractOptions, SubmissionsSummary
+  types.ts                  SEC payload shapes (CompanyFacts, SecFact, SecConcept, TickerEntry), NUMERIC_FIELDS, AnnualRecord (with per-field Provenance and Issues),
+                            ExtractionResult, ExtractOptions, SubmissionsSummary
 ```
 
 ## Data model (Drizzle, Postgres)
