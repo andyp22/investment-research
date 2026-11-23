@@ -60,6 +60,15 @@ describe("checkSplits", () => {
     expect(statuses(f)).toEqual(["PASS"]);
   });
 
+  it("tolerates Tiingo's rounded factor (7.000007 for a 7-for-1)", () => {
+    const rows = [
+      row("2014-06-06", 645),
+      row("2014-06-09", 93, { splitFactor: 7.000007000007001 }),
+    ];
+    const f = checkSplits("AAPL", rows, [{ date: "2014-06-09", factor: 7 }]);
+    expect(statuses(f)).toEqual(["PASS"]);
+  });
+
   it("fails when an expected split is missing", () => {
     const rows = splitSeries().map((r) => ({ ...r, splitFactor: 1 }));
     const f = checkSplits("AAPL", rows, [{ date: "2020-08-31", factor: 4 }]);

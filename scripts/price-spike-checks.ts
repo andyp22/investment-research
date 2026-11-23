@@ -44,6 +44,9 @@ const DAY = 86_400_000;
 const daysBetween = (a: string, b: string): number =>
   (Date.parse(a) - Date.parse(b)) / DAY;
 const isSplit = (r: PriceRow): boolean => Math.abs(r.splitFactor - 1) > 1e-9;
+/** Tiingo derives factors from rounded price ratios (AAPL 2014 comes back as 7.000007), so compare relatively. */
+const sameFactor = (a: number, b: number): boolean =>
+  Math.abs(a - b) <= 1e-4 * Math.abs(b);
 
 /** Parse Tiingo's CSV by header name. Throws on an unexpected header (e.g. an error message body). */
 export function parseTiingoCsv(text: string): PriceRow[] {
@@ -98,7 +101,7 @@ export function checkSplits(
     const same = actual.find((a) => a.date === e.date);
     if (same) {
       matched.add(same.date);
-      if (Math.abs(same.splitFactor - e.factor) < 1e-6) {
+      if (sameFactor(same.splitFactor, e.factor)) {
         out.push(
           finding(
             "PASS",
@@ -107,7 +110,7 @@ export function checkSplits(
             `${e.date} x${e.factor} as expected`,
           ),
         );
-      } else if (Math.abs(same.splitFactor - 1 / e.factor) < 1e-6) {
+      } else if (sameFactor(same.splitFactor, 1 / e.factor)) {
         out.push(
           finding(
             "WARN",

@@ -68,6 +68,8 @@ const EXPECTED_SPLITS: Record<string, ExpectedSplit[]> = {
   WMT: [{ date: "2024-02-26", factor: 3 }],
   AVGO: [{ date: "2024-07-15", factor: 10 }],
   CMG: [{ date: "2024-06-26", factor: 50 }],
+  KO: [{ date: "2012-08-13", factor: 2 }],
+  "BRK-B": [{ date: "2010-01-21", factor: 50 }],
 };
 
 const KNOWN_CLOSES: KnownClose[] = [
