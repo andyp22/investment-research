@@ -17,7 +17,7 @@ Honest framing: this is a research tool, not advice. Benchmark everything agains
 
 - Users: just me (personal). Login later (Auth.js or Better Auth, single user).
 - Universe: US stocks. Start with S&P 500, widen to whole market later (`universe_members` table supports this).
-- Data: free sources (SEC EDGAR for fundamentals, a free price source TBD).
+- Data: free sources. SEC EDGAR for fundamentals. Price source: **candidate is Tiingo's free tier, NOT yet decided**; see "Price-source spike" below.
 - Hosting: local now. AWS later (container on ECS Fargate or App Runner, RDS Postgres, EventBridge for scheduled jobs).
 - Fidelity: all accounts, daily sync, data stored in the cloud. No public Fidelity API, so use SnapTrade Personal (free, read-only, OAuth). Never scrape. CSV import as fallback. NOT BUILT YET.
 
@@ -25,9 +25,10 @@ Honest framing: this is a research tool, not advice. Benchmark everything agains
 
 Next.js (App Router) + TypeScript, Postgres 17 in Docker, Drizzle ORM, pnpm, Node 24, Vitest, tsx, Zod, Recharts.
 Editor: VS Code, working in WSL at `/mnt/e/Git/investment-research`.
-Env in `.env.local`: `DATABASE_URL=postgres://app:localdev@localhost:5432/investment`, `SEC_USER_AGENT="Name email"`.
+Env in `.env.local`: `DATABASE_URL=postgres://app:localdev@localhost:5432/investment`, `SEC_USER_AGENT="Name email"`, `TIINGO_API_KEY` (spike only, for now).
 Scripts load env with `tsx --env-file=.env.local`. pnpm passes script args directly: `pnpm run ingest universe` (no `--`).
 Reset DB: `docker compose down -v && docker compose up -d && pnpm run db:push`.
+`.gitignore` should include `data/price-spike/` (spike snapshots).
 
 ## fin-ratios (github.com/piyushgupta344/fin-ratios)
 
@@ -40,22 +41,23 @@ Before calling any scorer, check its real input types in `node_modules/fin-ratio
 ```
 data/
   sp500_companies.csv       S&P 500 list (Wikipedia/datahub export)
+  price-spike/              spike snapshots, one CSV per ticker (gitignored)
 docs/
   CONTEXT.md                handoff file between chat sessions
   README.md                 points to other documentation
   sp500-data-ingestion.md   setup instructions for loading the S&P 500 universe and SEC facts
 patches/
-  fin-ratios+1.0.2.patch    patches node_modules/fin-ratios 1.0.2: edgar fetcher (index.js and index.cjs) COMPANY_TICKERS_URL changed from data.sec.gov to www.sec.gov/
-                            files/company_tickers.json (fixes the 404); every other hunk is a file-mode change only
+  fin-ratios+1.0.2.patch    patches node_modules/fin-ratios 1.0.2: edgar fetcher (index.js and index.cjs) COMPANY_TICKERS_URL changed from data.sec.gov to www.sec.gov/files/company_tickers.json (fixes the 404); every other hunk is a file-mode change only
 scripts/
   asof-smoke.ts             print as-of annual records from sec_facts for chosen tickers and dates; flags look-ahead (LEAK)
   extract-smoke.ts          print annual records for one ticker (checks extractor on live SEC)
-  fetch-sp500.ts            scrapes Wikipedia's S&P 500 constituents table with cheerio and writes the CSV (default data/sp500_companies.csv, or argv[2]); no DB access;
-                            throws if expected columns are missing or zero rows parse
+  fetch-sp500.ts            scrapes Wikipedia's S&P 500 constituents table with cheerio and writes the CSV (default data/sp500_companies.csv, or argv[2]); no DB access; throws if expected columns are missing or zero rows parse
   ingest.test.ts            Vitest: classify() routing and CSV parsing (parseCsv, parseUniverseCsv); pure functions only, no DB or network
   ingest.ts                 CLI: universe [csv], facts TICKER... | --all [--force] [--max-age-days=N]
-  smoke.ts                  probe of fin-ratios' own exports and its EDGAR fetcher on AAPL (prints revenue, net income, gross profit per year); exploratory only, the app
-                            uses extract-smoke.ts instead
+  price-spike.ts            spike runner: downloads Tiingo EOD history (CSV) for 13 tickers, runs the checks, saves snapshots to data/price-spike/, compares with the previous run, projects bandwidth; no DB access; needs TIINGO_API_KEY
+  price-spike-checks.ts     pure spike checks: parseTiingoCsv, checkSplits, checkRawVsAdjusted, checkMissedSplits, checkCalendarGaps, checkFreshness, checkDividends, checkKnownCloses, compareSnapshots, projectBandwidth
+  price-spike-checks.test.ts  Vitest, 16 tests on synthetic rows
+  smoke.ts                  probe of fin-ratios' own exports and its EDGAR fetcher on AAPL (prints revenue, net income, gross profit per year); exploratory only, the app uses extract-smoke.ts instead
 src/lib/db/
   index.ts                  Shared pg Pool + Drizzle client (exports db, pool, schema); needs DATABASE_URL at import; scripts must call pool.end()
   schema.ts                 Drizzle schema (see below); db/index.ts = pool + client
@@ -71,20 +73,13 @@ src/lib/sec/
   asof.test.ts              Vitest, 14 tests
   client.ts                 SecClient: User-Agent, 150ms throttle, retries; ticker map (www.sec.gov), companyfacts and submissions (data.sec.gov)
   concepts.ts               XBRL tag priority lists per field; debt and cost tags
-  extract.test.ts           Vitest, 15 tests on synthetic fixtures: quarterly/10-Q exclusion, tag fall-through, restatement vs firstFiled, derived gross profit, debt
-                            combination, null-not-guessed, validation codes (GROSS_PROFIT_EXCEEDS_REVENUE, MISSING_TOTAL_ASSETS, YEAR_GAP, STALE_SERIES), toFinRatiosSeries
+  extract.test.ts           Vitest, 15 tests on synthetic fixtures: quarterly/10-Q exclusion, tag fall-through, restatement vs firstFiled, derived gross profit, debt combination, null-not-guessed, validation codes (GROSS_PROFIT_EXCEEDS_REVENUE, MISSING_TOTAL_ASSETS, YEAR_GAP, STALE_SERIES), toFinRatiosSeries
   extract.ts                extractAnnualRecords(): clean annual records + validation; toFinRatiosSeries(), validateSeries exported; availableDate deprecated (optional)
-  fixtures.ts               synthetic CompanyFacts builders for tests: dur() (duration fact, defaults to 364 days, 10-K), inst() (instant fact), usd(), shares(),
-                            makeFacts(), appleLikeFacts() (3 fiscal years, FY18-FY20, with the traps below), plus FY18/FY19/FY20 constants. Numbers are illustrative, not
-                            real filings.
-  index.ts                  public API barrel: re-exports SecClient, SecHttpError, normalizeTicker, extractAnnualRecords, toFinRatiosSeries, validateRecord,
-                            NUMERIC_FIELDS and the types; adds getAnnualRecords(client, ticker, options?) = ticker lookup + companyfacts fetch + extractAnnualRecords
-                            (live-SEC path, bypasses the DB); asof-db.ts is deliberately not re-exported, because importing it needs DATABASE_URL
-  rows.test.ts              Vitest, 6 tests on appleLikeFacts(): drops quarterly and 10-Q values, keeps every filing's version of a period, instants have null
-                            periodStart, shares unit, untracked tags ignored, TRACKED_TAGS includes debt, cost-of-sales and Revenues tags
+  fixtures.ts               synthetic CompanyFacts builders for tests: dur() (duration fact, defaults to 364 days, 10-K), inst() (instant fact), usd(), shares(), makeFacts(), appleLikeFacts() (3 fiscal years, FY18-FY20, with the traps below), plus FY18/FY19/FY20 constants. Numbers are illustrative, not real filings.
+  index.ts                  public API barrel: re-exports SecClient, SecHttpError, normalizeTicker, extractAnnualRecords, toFinRatiosSeries, validateRecord, NUMERIC_FIELDS and the types; adds getAnnualRecords(client, ticker, options?) = ticker lookup + companyfacts fetch + extractAnnualRecords (live-SEC path, bypasses the DB); asof-db.ts is deliberately not re-exported, because importing it needs DATABASE_URL
+  rows.test.ts              Vitest, 6 tests on appleLikeFacts(): drops quarterly and 10-Q values, keeps every filing's version of a period, instants have null periodStart, shares unit, untracked tags ignored, TRACKED_TAGS includes debt, cost-of-sales and Revenues tags
   rows.ts                   factsToRows(): reduce payload to tracked annual tags, keep EVERY filing's version
-  types.ts                  SEC payload shapes (CompanyFacts, SecFact, SecConcept, TickerEntry), NUMERIC_FIELDS, AnnualRecord (with per-field Provenance and Issues),
-                            ExtractionResult, ExtractOptions, SubmissionsSummary
+  types.ts                  SEC payload shapes (CompanyFacts, SecFact, SecConcept, TickerEntry), NUMERIC_FIELDS, AnnualRecord (with per-field Provenance and Issues), ExtractionResult, ExtractOptions, SubmissionsSummary
 ```
 
 ## Data model (Drizzle, Postgres)
@@ -92,6 +87,7 @@ src/lib/sec/
 - `companies` (keyed by CIK; ticker, SIC, `scoring_route`), `universe_members` (universe, added/removed dates)
 - `sec_facts`: one row per (company, XBRL tag, period end, FILING accession) with filed_date. Versioned so "what was known on date X" = `filed_date <= X`, latest filing per tag and period. Derived fields (gross profit, total debt) are computed at read time, never stored.
 - `sec_fetch_state` (last fetch per company), `price_daily` (raw close plus adj_close), `corporate_actions` (splits, dividends), `analysis_snapshots` (dated scores + methodology_version + detail jsonb), `positions` (entry, target, stop, time stop, source manual|snaptrade).
+- `price_daily` and `corporate_actions` are defined but unused. Do not change them until the spike result is in (the source may change which columns we want).
 
 ## Design rules learned the hard way
 
@@ -99,27 +95,86 @@ src/lib/sec/
 - Latest-filed value reflects restatements; keep `firstFiled` per value to avoid look-ahead.
 - Banks, insurers, REITs must not go through industrial models (route via `scoring_route`).
 - Use one XBRL tag per company across the whole series where possible (JPM switched cash tags between years). Tags are chosen once per field per window, by period coverage, using only facts filed by asOf.
+- tagPolicy is "strict" (default: leave a null and add TAG_GAP) or "fallback" (use the other tag and add TAG_SWITCH).
+- Total debt and derived gross profit still fall through per period.
 - Null means unknown, not zero (e.g. no debt tagged).
 - Store raw closes; compute split and dividend adjustments from `corporate_actions`.
 - Dates are `YYYY-MM-DD` strings. No top-level await in scripts (CJS output).
-- tagPolicy is "strict" (default: leave a null and add TAG_GAP) or "fallback" (use the other tag and add TAG_SWITCH).
-- Total debt and derived gross profit still fall through per period.
+- Label every external fact as vendor-sourced or third-party, and as checked or unchecked.
 
 ## Minimum Viable Product Status
 
-| Area                               | State                                                                                     |
-| ---------------------------------- | ----------------------------------------------------------------------------------------- |
-| Local env, Postgres, schema pushed | Done, verified                                                                            |
-| SEC extractor                      | Verified on AAPL (10 clean years) and JPM (banks lack gross profit and debt, as expected) |
-| Universe and facts ingestion       | Written; pure parts tested (28 tests). DB paths verified on AAPL, JPM, WMT, COST          |
-| As-of extraction from `sec_facts`  | Done. The pure logic is tested (14 tests), and the DB path checked on AAPL, JPM and COST. |
-| Price data and splits              | Not started                                                                               |
-| Scoring pipeline (fin-ratios)      | Not started                                                                               |
-| Screener and company UI            | Not started                                                                               |
-| Auth                               | Not started                                                                               |
-| Fidelity (SnapTrade) sync          | Not started                                                                               |
-| Backtest and forward test          | Not started                                                                               |
-| AWS deploy                         | Not started                                                                               |
+| Area                               | State                                                                                                           |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Local env, Postgres, schema pushed | Done, verified                                                                                                  |
+| SEC extractor                      | Verified on AAPL (10 clean years) and JPM (banks lack gross profit and debt, as expected)                       |
+| Universe and facts ingestion       | Written; pure parts tested (28 tests). DB paths verified on AAPL, JPM, WMT, COST. Full S&P 500 run NOT done yet |
+| As-of extraction from `sec_facts`  | Done. The pure logic is tested (14 tests), and the DB path checked on AAPL, JPM and COST                        |
+| Price-source spike (1b)            | Script written and its pure checks tested (16 tests). Live run against Tiingo IN PROGRESS; results pending      |
+| Price data and splits              | Not started (blocked on spike)                                                                                  |
+| Scoring pipeline (fin-ratios)      | Not started. Fundamentals-only part (3a) can start now; valuation part (3b) is blocked on prices                |
+| Screener and company UI            | Not started                                                                                                     |
+| Auth                               | Not started                                                                                                     |
+| Fidelity (SnapTrade) sync          | Not started                                                                                                     |
+| Backtest and forward test          | Not started                                                                                                     |
+| AWS deploy                         | Not started                                                                                                     |
+
+## Price-source spike (session 1b)
+
+Candidate: **Tiingo free tier**. Chosen because its daily endpoint returns raw close, adjusted close, `divCash` (non-zero on the ex-date) and `splitFactor` (not 1 on the ex-date) in one call, with long history.
+
+Limits and terms (checked on 2026-11-22 from web pages only; nothing run live yet):
+
+- Free plan: 50 requests/hour, 1,000/day, 1 GB bandwidth/month, internal use only (Tiingo's own product pages).
+- 500 unique symbols/month: third-party pages only (including a competitor's comparison). Confirm on Tiingo's pricing page.
+- Paid Power plan: $30/month on Tiingo's product pages (an older review said $10).
+- Not read: Tiingo's full terms of service.
+- Rejected on stated limits: Massive/Polygon free (2 years of history, per its own page), Marketstack free (100 requests/month and 12 months, per its own page).
+- Not checked at the vendor: Twelve Data (third-party list says 800/day, 8/min; backup candidate), Alpha Vantage (25/day), yfinance (unofficial, ban risk, terms unread, conflicts with the "never scrape" rule).
+
+Design constraints this already implies for session 2:
+
+1. S&P 500 is about 503 tickers plus SPY, which exceeds the 500-symbol cap (check `wc -l data/sp500_companies.csv`).
+2. 50 requests/hour means about 10 hours for one pass over 503 tickers, for the backfill and for each daily refresh. The client must be throttled and resumable; run the daily job overnight.
+3. Whether Tiingo has an all-tickers latest-EOD endpoint (which would remove the pacing problem) is UNVERIFIED.
+4. Ticker format: Tiingo probably uses `BRK-B`, not `BRK.B`. Unverified; the spike tests it.
+5. Full-backfill bandwidth is unknown until the spike prints bytes per row.
+6. Internal-use-only: fine for a personal app; the "multiple users" upgrade may need a redistribution license.
+
+Run: `pnpm tsx --env-file=.env.local scripts/price-spike.ts` (13 requests per run). Run again a few days later to test for revised raw closes, and at different times of day to learn when the day's bar appears.
+
+Pass criteria for going with Tiingo:
+
+- Every expected split passes (date and factor).
+- Raw close jumps at each split and adjClose is smooth.
+- At most 3 missing trading days per ticker versus SPY.
+- The two AAPL known closes match (they are from memory; confirm any WARN against a second source first).
+- `BRK-B` resolves.
+- A rerun a few days later shows zero revised raw closes.
+
+If it passes: session 2 plans around the symbol cap and pacing, and we decide free versus the $30 plan. If it fails: check Twelve Data first.
+
+Results: (paste the spike output summary here when available)
+
+## Now: working while the spike results come in
+
+Safe to work on:
+
+1. **Full S&P 500 fundamentals run plus an as-of universe report.** `pnpm run ingest facts --all`, then run the as-of extractor over every company and count issue codes (`TAG_GAP`, `MISSING_REVENUE`, `YEAR_GAP`, `DUPLICATE_YEAR_LABEL`, `SHARES_JUMP`, unusable records). This settles the strict-versus-fallback default (issue 6) and the small-company and Home Depot gap (issue 3). The report script (`asof-universe-report.ts`) is NOT written yet.
+2. **Session 3a: fundamentals-only scoring** (safety gates, quality, improving-fundamentals signals). Cautions, from the standard formulas and NOT yet checked against the installed library:
+   - Skip any Piotroski test that uses share counts until shares are adjusted.
+   - Beneish probably needs fields not in `NUMERIC_FIELDS` (for example SG&A and PP&E), so `concepts.ts` may need new fields first.
+   - The original Altman Z uses market value of equity, which needs a price; a book-equity variant does not.
+3. **Session 6: Auth (single user).** Independent of everything else.
+
+Wait for the spike:
+
+- Valuation scoring, entry signals, split adjustment, backtests.
+- Schema changes to `price_daily` and `corporate_actions`.
+- A full UI (if you build one early, define the typed interface first and use fixtures).
+- SnapTrade and AWS are not blocked, but have little payoff before scoring works.
+
+Housekeeping: do not retire the legacy `extractAnnualRecords` path until the universe report settles the tag policy.
 
 ## Upgrades after Minimum Viable Product
 
@@ -138,18 +193,22 @@ src/lib/sec/
 3. Home Depot and small companies not yet tested.
 4. Unverified: SEC submissions endpoint returns `sic`/`sicDescription` as assumed.
 5. Survivorship bias: the universe is today's S&P 500. Wikipedia's changes table could rebuild history later.
-6. Decide the strict versus fallback default from real data.
+6. Decide the strict versus fallback default from real data (needs the universe report).
 7. Retire the legacy extractAnnualRecords path, then remove availableDate.
+8. Price source undecided: see "Price-source spike" for the symbol cap (503 + SPY vs 500), the 50 requests/hour pacing, and the unverified items.
 
 ## Suggested sessions (one chat each; attach this file plus only the files named)
 
-1. **DONE**: As-of extractor refactor (reads sec_facts; one-tag-per-series). Split adjustment is only a hook (adjustShares), finished in session 2. Files: src/lib/sec/\*, schema.ts.
-   1b. Price-source spike (1-2 hours): pull daily prices and splits for about 10 tickers from the candidate free source, compare against known values, and check terms and reliability. Outcome decides session 2.
-2. Price and corporate-action ingestion (free source; verify terms and reliability). Files: `schema.ts`, `src/lib/ingest/facts.ts`, `src/lib/sec/asof.ts`.
-3. Scoring pipeline (safety gates, valuation, quality, improvement signals, snapshots). Files: extractor output types, fin-ratios types.
+1. **DONE**: As-of extractor refactor (reads sec_facts; one-tag-per-series). Split adjustment is only a hook (adjustShares), finished in session 2. Files: `src/lib/sec/*`, `schema.ts`.
+   - 1b. **IN PROGRESS**: Price-source spike. Script written; waiting on live results. Outcome decides session 2.
+   - 1c. Universe-wide as-of report (write `asof-universe-report.ts`; run after `ingest facts --all`). Files: `src/lib/sec/asof-db.ts`, `scripts/asof-smoke.ts`.
+2. Price and corporate-action ingestion (source decided by the spike; throttled, resumable client; finish split adjustment through the `adjustShares` hook). Files: `schema.ts`, `src/lib/ingest/facts.ts`, `src/lib/sec/asof.ts`, spike results.
+3. Scoring pipeline. Files: extractor output types, fin-ratios types.
+   - 3a. Fundamentals-only: safety gates, quality, improvement signals. Can start now.
+   - 3b. Valuation, momentum inputs and snapshots. Needs prices.
 4. Entry-trigger signals (momentum vs SPY, trend, volume, earnings-date flag).
 5. UI: ranked candidates table, company detail page, positions.
-6. Auth (single user).
+6. Auth (single user). Can start now.
 7. SnapTrade/Fidelity sync and exit-rule alerts.
 8. Forward-test tracking and backtests.
 9. AWS deployment (Docker, RDS, scheduled jobs).
