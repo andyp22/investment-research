@@ -24,6 +24,10 @@ async function main(): Promise<void> {
   const today = new Date().toISOString().slice(0, 10);
   const useDates = dates.length ? dates : ["2019-12-31", "2022-12-31", today];
   const useTickers = tickers.length ? tickers : ["AAPL", "JPM", "COST"];
+  const yearsArgument = args.find((argument) =>
+    argument.startsWith("--years="),
+  );
+  const numYears = yearsArgument ? Number(yearsArgument.split("=")[1]) : 6;
 
   for (const ticker of useTickers) {
     const [co] = await db
@@ -38,7 +42,7 @@ async function main(): Promise<void> {
     for (const asOf of useDates) {
       const records = await getRecordsAsOf(co.id, {
         asOf,
-        numYears: 6,
+        numYears: numYears,
         tagPolicy,
       });
       console.log(

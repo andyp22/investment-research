@@ -121,6 +121,8 @@ async function main(): Promise<void> {
   const failures: string[] = [];
   /** Which tag supplied revenue under fallback (industrial), to spot partial tags like SalesRevenueGoodsNet. */
   const revenueTagUse = new Map<string, number>();
+  /** Industrial companies with records that have no revenue under fallback: ticker -> period ends. */
+  const missingRevenuePeriodsByTicker = new Map<string, string[]>();
   const SUSPECT = new Set([
     "GROSS_PROFIT_EXCEEDS_REVENUE",
     "EBIT_EXCEEDS_REVENUE",
@@ -160,6 +162,12 @@ async function main(): Promise<void> {
       if (m.route === "industrial") {
         for (const r of built.fallback) {
           const tag = r.provenance.revenue?.tags.join("+") ?? "(none)";
+          if (r.revenue === null) {
+            const periodEnds =
+              missingRevenuePeriodsByTicker.get(m.ticker) ?? [];
+            periodEnds.push(r.periodEnd);
+            missingRevenuePeriodsByTicker.set(m.ticker, periodEnds);
+          }
           revenueTagUse.set(tag, (revenueTagUse.get(tag) ?? 0) + 1);
           const rv = r.provenance.revenue;
           const gp = r.provenance.grossProfit;
@@ -272,6 +280,18 @@ async function main(): Promise<void> {
     [...revenueTagUse.entries()]
       .sort((x, y) => y[1] - x[1])
       .map(([tag, records]) => ({ tag, records })),
+  );
+  console.log(
+    "\nIndustrial companies with records that have no revenue (fallback):",
+  );
+  console.table(
+    [...missingRevenuePeriodsByTicker.entries()].map(
+      ([ticker, periodEnds]) => ({
+        ticker,
+        records: periodEnds.length,
+        periodEnds: periodEnds.join(", "),
+      }),
+    ),
   );
   console.log(
     "Records with revenue-consistency warnings or errors, fallback, industrial:",
