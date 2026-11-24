@@ -15,7 +15,7 @@ const i = (tag: string): Candidate => ({ tag, kind: "instant" });
  * For every fiscal period we take the first tag that has an annual value for it,
  * so a company that switched tags over the years is still handled.
  *
- * `totalDebt` is composite and `grossProfit` has a derived fallback; see extract.ts.
+ * `totalDebt` is composite and `grossProfit` has a derived fallback; see asof.ts.
  */
 export const CONCEPTS: Record<
   Exclude<NumericField, "totalDebt">,

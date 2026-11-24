@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildRecords, latestFirstFiled } from "./asof";
 import { FY18, FY19, FY20, appleLikeFacts } from "./fixtures";
 import { factsToRows, type FactRow } from "./rows";
+import { CompanyFacts } from "./types";
 
 const startFor = (end: string, days: number) =>
   new Date(Date.parse(end) - days * 86_400_000).toISOString().slice(0, 10);
@@ -62,11 +63,16 @@ const base = (): FactRow[] => [
   iRow("Assets", Y3, 520, F3),
 ];
 
+const asOf = new Date("2021-03-01");
 const codes = (r: { issues: { code: string }[] }) =>
   r.issues.map((i) => i.code);
 
 describe("buildRecords: as-of visibility", () => {
   const apple = factsToRows(appleLikeFacts());
+  const records = buildRecords(factsToRows(appleLikeFacts()), {
+    asOf: "2021-03-01",
+  });
+  const byEnd = (end: string) => records.find((r) => r.periodEnd === end)!;
 
   it("returns nothing before the first filing", () => {
     expect(buildRecords(apple, { asOf: "2018-01-01" })).toHaveLength(0);
@@ -100,7 +106,11 @@ describe("buildRecords: as-of visibility", () => {
     expect(r.sharesOutstanding).toBeNull();
   });
 
-  it("combines debt components like the live extractor", () => {
+  it("reads shares at the balance sheet date", () => {
+    expect(byEnd(FY18).sharesOutstanding).toBe(4_754_986_000);
+  });
+
+  it("combines debt components noncurrent plus current pieces, with the DebtCurrent total preferred", () => {
     const recs = buildRecords(apple, { asOf: "2021-03-01" });
     expect(recs[0]!.totalDebt).toBe(93_735e6 + 8_784e6 + 11_977e6);
     expect(recs[2]!.totalDebt).toBe(98_667e6 + 13_769e6);
@@ -231,6 +241,23 @@ describe("buildRecords: fiscal-year labels", () => {
     expect(codes(recs[1]!)).toContain("DUPLICATE_YEAR_LABEL");
     expect(codes(recs[1]!)).not.toContain("YEAR_GAP");
     expect(codes(recs[1]!)).not.toContain("SHORT_INTERVAL");
+  });
+});
+
+describe("buildRecords: zero revenue", () => {
+  it("skips a zero-valued top-priority revenue tag when another tag is positive (ETN case)", () => {
+    const rows = [
+      ...base(),
+      dRow("Revenues", Y1, 0, F1),
+      dRow("Revenues", Y2, 0, F2),
+      dRow("Revenues", Y3, 0, F3),
+      dRow("RevenueFromContractWithCustomerExcludingAssessedTax", Y1, 100, F1),
+      dRow("RevenueFromContractWithCustomerExcludingAssessedTax", Y2, 110, F2),
+      dRow("RevenueFromContractWithCustomerExcludingAssessedTax", Y3, 120, F3),
+    ];
+    const recs = buildRecords(rows, { asOf: "2021-03-01" });
+    expect(recs.map((r) => r.revenue)).toEqual([100, 110, 120]);
+    expect(recs.flatMap(codes)).not.toContain("NONPOSITIVE_REVENUE");
   });
 });
 

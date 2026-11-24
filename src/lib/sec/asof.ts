@@ -6,7 +6,7 @@ import {
   UNIT_FOR,
   type Candidate,
 } from "./concepts";
-import { validateRecord, validateSeries } from "./extract";
+import { validateRecord, validateSeries } from "./validate";
 import type { FactRow } from "./rows";
 import {
   NUMERIC_FIELDS,
@@ -110,6 +110,22 @@ class AsOfStore {
     }
     return [...out];
   }
+
+  /** Like find(), but prefers a candidate whose value is > 0; returns a non-positive hit only if none is positive. */
+  findPositiveFirst(
+    candidates: Candidate[],
+    unit: string,
+    end: string,
+  ): Hit | null {
+    let nonPositive: Hit | null = null;
+    for (const c of candidates) {
+      const h = this.get(c.tag, unit, end);
+      if (!h) continue;
+      if (h.val > 0) return h;
+      nonPositive ??= h;
+    }
+    return nonPositive;
+  }
 }
 
 const issue = (
@@ -146,24 +162,29 @@ function chooseTags(
   for (const field of NUMERIC_FIELDS) {
     if (field === "totalDebt") continue; // composite; resolved per period
     const unit = UNIT_FOR[field] ?? DEFAULT_UNIT;
-    let best: Candidate | null = null;
-    let bestCoverage = 0;
-    for (const c of CONCEPTS[field]) {
-      const coverage = ends.filter(
-        (e) => store.get(c.tag, unit, e) !== null,
-      ).length;
-      if (coverage > bestCoverage) {
-        best = c;
-        bestCoverage = coverage;
+    const pick = (positiveOnly: boolean): Candidate | null => {
+      let best: Candidate | null = null;
+      let bestCoverage = 0;
+      for (const c of CONCEPTS[field]) {
+        const coverage = ends.filter((e) => {
+          const h = store.get(c.tag, unit, e);
+          return h !== null && (!positiveOnly || h.val > 0);
+        }).length;
+        if (coverage > bestCoverage) {
+          best = c;
+          bestCoverage = coverage;
+        }
       }
-    }
+      return best;
+    };
+    const best = (field === "revenue" ? pick(true) : null) ?? pick(false);
     if (best) chosen[field] = best;
   }
   return chosen;
 }
 
 /**
- * Total debt = long-term debt (noncurrent) + current debt. Same logic as extract.ts.
+ * Total debt = long-term debt (noncurrent) + current debt. Mirrors the debt rules documented in concepts.ts.
  * Composite, so it keeps per-period priority fall-through rather than one tag per series.
  * Null means unknown (no debt reported OR not tagged), never zero.
  */
@@ -236,9 +257,17 @@ function buildRecord(
     const unit = UNIT_FOR[field] ?? DEFAULT_UNIT;
     const pick = chosen[field];
     let hit = pick ? store.get(pick.tag, unit, end) : null;
+    const alt0 =
+      field === "revenue"
+        ? store.findPositiveFirst(CONCEPTS[field], unit, end)
+        : store.find(CONCEPTS[field], unit, end);
+
+    if (hit && field === "revenue" && hit.val <= 0 && alt0 && alt0.val > 0) {
+      hit = null; // a positive value from another tag beats a zero
+    }
 
     if (!hit) {
-      const alt = store.find(CONCEPTS[field], unit, end);
+      const alt = alt0;
       if (alt) {
         if (policy === "fallback") {
           hit = alt;
@@ -334,7 +363,7 @@ export function buildRecords(
   const numYears = options.numYears ?? 10;
   const store = new AsOfStore(rows, options.asOf);
 
-  // Fiscal periods are anchored on the income statement, as in extract.ts.
+  // Fiscal periods are anchored on the income statement.
   const anchorEnds = new Set<string>([
     ...store.ends(CONCEPTS.netIncome, DEFAULT_UNIT),
     ...store.ends(CONCEPTS.revenue, DEFAULT_UNIT),
@@ -355,7 +384,7 @@ export function buildRecords(
 
 /**
  * Latest first-public date among the given fields that have a value in this record.
- * Replaces the record-level availableDate: a scorer passes only the fields it uses.
+ * Use this to find when a record's inputs were first public: a scorer passes only the fields it uses.
  * Fields that are null are ignored; the caller decides whether a null is acceptable.
  * Returns null when none of the fields has a value.
  */

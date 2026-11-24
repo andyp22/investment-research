@@ -1,7 +1,7 @@
 import type { PeriodKind } from "./concepts";
 import type { SecFact } from "./types";
 
-const MS_PER_DAY = 86_400_000;
+export const MS_PER_DAY = 86_400_000;
 /** A fiscal year is 52 or 53 weeks (364 or 371 days); allow slack for calendar-year filers and odd cases. */
 export const ANNUAL_MIN_DAYS = 350;
 export const ANNUAL_MAX_DAYS = 380;

@@ -84,31 +84,11 @@ export type AnnualRecord = {
   periodEnd: string;
   /** Calendar year of periodEnd. A label only: fiscal-year naming conventions vary by company. */
   year: number;
-  /** Earliest date on which every value in this record had been publicly reported. */
-  /**
-   * @deprecated Record-level date; one late field delays the whole record. Only set by the legacy
-   * extractAnnualRecords path. Use per-field `provenance[f].firstFiled` or `latestFirstFiled()` (asof.ts).
-   */
-  availableDate?: string;
   provenance: Partial<Record<NumericField, Provenance>>;
   issues: Issue[];
   /** False if any error-level issue was found. Unusable records should not be scored. */
   usable: boolean;
 } & Record<NumericField, number | null>;
-
-export interface ExtractionResult {
-  cik: number;
-  entityName: string;
-  /** Oldest first. */
-  records: AnnualRecord[];
-}
-
-export interface ExtractOptions {
-  /** Maximum number of most recent fiscal years to return. Default 10. */
-  numYears?: number;
-  /** "Now", used for staleness checks. Default: current time. */
-  asOf?: Date;
-}
 
 /** The few fields we use from https://data.sec.gov/submissions/CIK##########.json */
 export interface SubmissionsSummary {

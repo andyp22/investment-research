@@ -50,7 +50,6 @@ patches/
   fin-ratios+1.0.2.patch    patches node_modules/fin-ratios 1.0.2: edgar fetcher (index.js and index.cjs) COMPANY_TICKERS_URL changed from data.sec.gov to www.sec.gov/files/company_tickers.json (fixes the 404); every other hunk is a file-mode change only
 scripts/
   asof-smoke.ts             print as-of annual records from sec_facts for chosen tickers and dates; flags look-ahead (LEAK)
-  extract-smoke.ts          print annual records for one ticker (checks extractor on live SEC)
   fetch-sp500.ts            scrapes Wikipedia's S&P 500 constituents table with cheerio and writes the CSV (default data/sp500_companies.csv, or argv[2]); no DB access; throws if expected columns are missing or zero rows parse
   ingest.test.ts            Vitest: classify() routing and CSV parsing (parseCsv, parseUniverseCsv); pure functions only, no DB or network
   ingest.ts                 CLI: universe [csv], facts TICKER... | --all [--force] [--max-age-days=N]
@@ -59,7 +58,7 @@ scripts/
   price-spike-checks.test.ts  Vitest, 16 tests on synthetic rows
   asof-universe-report.ts   session 1c: runs the as-of extractor over every current universe member under BOTH tag policies and prints issue-code counts, field coverage, cells fallback fills, revenue tag used per record, revenue/gross-profit filing mismatches; optional --json=path. Usage: `pnpm tsx --env-file=.env.local scripts/asof-universe-report.ts [YYYY-MM-DD] [--universe=sp500] [--years=10] [--json=path]`. Read-only.
   sec-inspect.ts            live SEC companyfacts inspector. Default mode diagnoses why a company has 0 stored rows (taxonomies, forms, rows factsToRows keeps). `--tags='Revenue|Sales'` lists us-gaap tags with annual 10-K values (QUOTE the regex: an unquoted | is a shell pipe). Needed because sec_facts stores only tracked tags. Read-only.
-  smoke.ts                  probe of fin-ratios' own exports and its EDGAR fetcher on AAPL (prints revenue, net income, gross profit per year); exploratory only, the app uses extract-smoke.ts instead
+  smoke.ts                  probe of fin-ratios' own exports and its EDGAR fetcher on AAPL (prints revenue, net income, gross profit per year)
 src/lib/db/
   index.ts                  Shared pg Pool + Drizzle client (exports db, pool, schema); needs DATABASE_URL at import; scripts must call pool.end()
   schema.ts                 Drizzle schema (see below); db/index.ts = pool + client
@@ -75,10 +74,8 @@ src/lib/sec/
   asof.test.ts              Vitest, 14 tests
   client.ts                 SecClient: User-Agent, 150ms throttle, retries; ticker map (www.sec.gov), companyfacts and submissions (data.sec.gov)
   concepts.ts               XBRL tag priority lists per field; debt and cost tags. revenue ends with RegulatedAndUnregulatedOperatingRevenue (added 2026-11-23 for DTE and XEL; used for 49 industrial records today)
-  extract.test.ts           Vitest, 15 tests on synthetic fixtures: quarterly/10-Q exclusion, tag fall-through, restatement vs firstFiled, derived gross profit, debt combination, null-not-guessed, validation codes (GROSS_PROFIT_EXCEEDS_REVENUE, MISSING_TOTAL_ASSETS, YEAR_GAP, STALE_SERIES), toFinRatiosSeries
-  extract.ts                extractAnnualRecords(): clean annual records + validation; toFinRatiosSeries(), validateSeries exported; availableDate deprecated (optional)
   fixtures.ts               synthetic CompanyFacts builders for tests: dur() (duration fact, defaults to 364 days, 10-K), inst() (instant fact), usd(), shares(), makeFacts(), appleLikeFacts() (3 fiscal years, FY18-FY20, with the traps below), plus FY18/FY19/FY20 constants. Numbers are illustrative, not real filings.
-  index.ts                  public API barrel: re-exports SecClient, SecHttpError, normalizeTicker, extractAnnualRecords, toFinRatiosSeries, validateRecord, NUMERIC_FIELDS and the types; adds getAnnualRecords(client, ticker, options?) = ticker lookup + companyfacts fetch + extractAnnualRecords (live-SEC path, bypasses the DB); asof-db.ts is deliberately not re-exported, because importing it needs DATABASE_URL
+  index.ts                  public API barrel: re-exports SecClient, SecHttpError, normalizeTicker, extractAnnualRecords, toFinRatiosSeries, validateRecord, NUMERIC_FIELDS and the types; asof-db.ts is deliberately not re-exported, because importing it needs DATABASE_URL
   rows.test.ts              Vitest, 6 tests on appleLikeFacts(): drops quarterly and 10-Q values, keeps every filing's version of a period, instants have null periodStart, shares unit, untracked tags ignored, TRACKED_TAGS includes debt, cost-of-sales and Revenues tags
   rows.ts                   factsToRows(): reduce payload to tracked annual tags, keep EVERY filing's version
   types.ts                  SEC payload shapes (CompanyFacts, SecFact, SecConcept, TickerEntry), NUMERIC_FIELDS, AnnualRecord (with per-field Provenance and Issues), ExtractionResult, ExtractOptions, SubmissionsSummary
@@ -111,7 +108,7 @@ src/lib/sec/
 | Area                               | State                                                                                                                                                                   |
 | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Local env, Postgres, schema pushed | Done, verified                                                                                                                                                          |
-| SEC extractor                      | Verified on AAPL (10 clean years) and JPM (banks lack gross profit and debt, as expected)                                                                               |
+| SEC extractor                      | Verified with `asof-smoke.ts`                                                                                                                                           |
 | Universe and facts ingestion       | Written; pure parts tested (28 tests). DB paths verified on AAPL, JPM, WMT, COST. Full S&P 500 run done 2026-11-23 (3 companies have no 10-K facts, see report section) |
 | As-of extraction from `sec_facts`  | Done. The pure logic is tested (14 tests), and the DB path checked on AAPL, JPM and COST                                                                                |
 | As-of universe report (1c)         | Done 2026-11-23 (as-of 2026-11-23 and 2022-12-31). Results and open items below                                                                                         |
