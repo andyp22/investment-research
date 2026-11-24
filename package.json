@@ -13,6 +13,7 @@
     "ingest": "tsx --env-file=.env.local scripts/ingest.ts",
     "lint": "eslint",
     "refresh:sp500": "pnpm fetch:sp500 && pnpm ingest universe && pnpm ingest facts --all",
+    "report:asof": "pnpm tsx --env-file=.env.local scripts/asof-universe-report.ts --json=data/asof-report.json",
     "smoke": "npx tsx scripts/smoke.ts",
     "start": "next start",
     "test": "vitest"

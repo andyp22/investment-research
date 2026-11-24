@@ -28,6 +28,8 @@ export const CONCEPTS: Record<
     d("SalesRevenueNet"),
     d("SalesRevenueGoodsNet"),
     d("SalesRevenueServicesNet"),
+    // Utilities that report one total of regulated + unregulated revenue (DTE, XEL).
+    d("RegulatedAndUnregulatedOperatingRevenue"),
   ],
   grossProfit: [d("GrossProfit")],
   ebit: [d("OperatingIncomeLoss")],

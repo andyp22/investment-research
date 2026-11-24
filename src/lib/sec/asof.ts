@@ -30,8 +30,8 @@ export interface AsOfOptions {
   numYears?: number;
   /**
    * What to do for a period where the series' chosen tag has no value but another candidate does.
-   * "strict" (default): leave the field null and add a TAG_GAP warning.
-   * "fallback": use the other tag (priority order) and add a TAG_SWITCH warning.
+   * "strict": leave the field null and add a TAG_GAP warning.
+   * "fallback" (default): use the other tag (priority order) and add a TAG_SWITCH warning.
    */
   tagPolicy?: "strict" | "fallback";
   /**
@@ -221,7 +221,7 @@ function buildRecord(
   options: AsOfOptions,
 ): AnnualRecord {
   const rec = emptyRecord(end);
-  const policy = options.tagPolicy ?? "strict";
+  const policy = options.tagPolicy ?? "fallback";
   let revenueHit: Hit | null = null;
 
   for (const field of NUMERIC_FIELDS) {

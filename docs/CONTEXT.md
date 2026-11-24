@@ -1,6 +1,6 @@
 # Investment Research App: Project Context
 
-Last updated: 2026-11-22. Keep this file current; it is the handoff between chat sessions.
+Last updated: 2026-11-23. Keep this file current; it is the handoff between chat sessions.
 
 ## Goal
 
@@ -57,6 +57,8 @@ scripts/
   price-spike.ts            spike runner: downloads Tiingo EOD history (CSV) for 13 tickers, runs the checks, saves snapshots to data/price-spike/, compares with the previous run, projects bandwidth; no DB access; needs TIINGO_API_KEY
   price-spike-checks.ts     pure spike checks: parseTiingoCsv, checkSplits, checkRawVsAdjusted, checkMissedSplits, checkCalendarGaps, checkFreshness, checkDividends, checkKnownCloses, compareSnapshots, projectBandwidth
   price-spike-checks.test.ts  Vitest, 16 tests on synthetic rows
+  asof-universe-report.ts   session 1c: runs the as-of extractor over every current universe member under BOTH tag policies and prints issue-code counts, field coverage, cells fallback fills, revenue tag used per record, revenue/gross-profit filing mismatches; optional --json=path. Usage: `pnpm tsx --env-file=.env.local scripts/asof-universe-report.ts [YYYY-MM-DD] [--universe=sp500] [--years=10] [--json=path]`. Read-only.
+  sec-inspect.ts            live SEC companyfacts inspector. Default mode diagnoses why a company has 0 stored rows (taxonomies, forms, rows factsToRows keeps). `--tags='Revenue|Sales'` lists us-gaap tags with annual 10-K values (QUOTE the regex: an unquoted | is a shell pipe). Needed because sec_facts stores only tracked tags. Read-only.
   smoke.ts                  probe of fin-ratios' own exports and its EDGAR fetcher on AAPL (prints revenue, net income, gross profit per year); exploratory only, the app uses extract-smoke.ts instead
 src/lib/db/
   index.ts                  Shared pg Pool + Drizzle client (exports db, pool, schema); needs DATABASE_URL at import; scripts must call pool.end()
@@ -72,7 +74,7 @@ src/lib/sec/
   asof-db.ts                loadFactRows(companyId), getRecordsAsOf(companyId, options): the only DB reader
   asof.test.ts              Vitest, 14 tests
   client.ts                 SecClient: User-Agent, 150ms throttle, retries; ticker map (www.sec.gov), companyfacts and submissions (data.sec.gov)
-  concepts.ts               XBRL tag priority lists per field; debt and cost tags
+  concepts.ts               XBRL tag priority lists per field; debt and cost tags. revenue ends with RegulatedAndUnregulatedOperatingRevenue (added 2026-11-23 for DTE and XEL; used for 49 industrial records today)
   extract.test.ts           Vitest, 15 tests on synthetic fixtures: quarterly/10-Q exclusion, tag fall-through, restatement vs firstFiled, derived gross profit, debt combination, null-not-guessed, validation codes (GROSS_PROFIT_EXCEEDS_REVENUE, MISSING_TOTAL_ASSETS, YEAR_GAP, STALE_SERIES), toFinRatiosSeries
   extract.ts                extractAnnualRecords(): clean annual records + validation; toFinRatiosSeries(), validateSeries exported; availableDate deprecated (optional)
   fixtures.ts               synthetic CompanyFacts builders for tests: dur() (duration fact, defaults to 364 days, 10-K), inst() (instant fact), usd(), shares(), makeFacts(), appleLikeFacts() (3 fiscal years, FY18-FY20, with the traps below), plus FY18/FY19/FY20 constants. Numbers are illustrative, not real filings.
@@ -95,7 +97,9 @@ src/lib/sec/
 - Latest-filed value reflects restatements; keep `firstFiled` per value to avoid look-ahead.
 - Banks, insurers, REITs must not go through industrial models (route via `scoring_route`).
 - Use one XBRL tag per company across the whole series where possible (JPM switched cash tags between years). Tags are chosen once per field per window, by period coverage, using only facts filed by asOf.
-- tagPolicy is "strict" (default: leave a null and add TAG_GAP) or "fallback" (use the other tag and add TAG_SWITCH).
+- tagPolicy is "fallback" (DEFAULT since 2026-11-23: use the other tag and add TAG_SWITCH) or "strict" (opt in: leave a null and add TAG_GAP). Chosen from the 1c report (see "As-of universe report"). Scorers must keep TAG_SWITCH warnings visible.
+- sec_facts stores only tags listed in concepts.ts. Adding a tag needs a refetch for the companies that use it (`pnpm run ingest facts TICKER --force`); tags already stored never need a re-download.
+- Related fields can come from different filings (the latest filing wins per tag independently), so a record can mix restatement vintages. See known issue 10.
 - Total debt and derived gross profit still fall through per period.
 - Null means unknown, not zero (e.g. no debt tagged).
 - Store raw closes; compute split and dividend adjustments from `corporate_actions`.
@@ -104,20 +108,21 @@ src/lib/sec/
 
 ## Minimum Viable Product Status
 
-| Area                               | State                                                                                                           |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Local env, Postgres, schema pushed | Done, verified                                                                                                  |
-| SEC extractor                      | Verified on AAPL (10 clean years) and JPM (banks lack gross profit and debt, as expected)                       |
-| Universe and facts ingestion       | Written; pure parts tested (28 tests). DB paths verified on AAPL, JPM, WMT, COST. Full S&P 500 run NOT done yet |
-| As-of extraction from `sec_facts`  | Done. The pure logic is tested (14 tests), and the DB path checked on AAPL, JPM and COST                        |
-| Price-source spike (1b)            | Script written and its pure checks tested (16 tests). Live run against Tiingo IN PROGRESS; results pending      |
-| Price data and splits              | Not started (blocked on spike)                                                                                  |
-| Scoring pipeline (fin-ratios)      | Not started. Fundamentals-only part (3a) can start now; valuation part (3b) is blocked on prices                |
-| Screener and company UI            | Not started                                                                                                     |
-| Auth                               | Not started                                                                                                     |
-| Fidelity (SnapTrade) sync          | Not started                                                                                                     |
-| Backtest and forward test          | Not started                                                                                                     |
-| AWS deploy                         | Not started                                                                                                     |
+| Area                               | State                                                                                                                                                                   |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local env, Postgres, schema pushed | Done, verified                                                                                                                                                          |
+| SEC extractor                      | Verified on AAPL (10 clean years) and JPM (banks lack gross profit and debt, as expected)                                                                               |
+| Universe and facts ingestion       | Written; pure parts tested (28 tests). DB paths verified on AAPL, JPM, WMT, COST. Full S&P 500 run done 2026-11-23 (3 companies have no 10-K facts, see report section) |
+| As-of extraction from `sec_facts`  | Done. The pure logic is tested (14 tests), and the DB path checked on AAPL, JPM and COST                                                                                |
+| As-of universe report (1c)         | Done 2026-11-23 (as-of 2026-11-23 and 2022-12-31). Results and open items below                                                                                         |
+| Price-source spike (1b)            | Script written and its pure checks tested (16 tests). Live run against Tiingo IN PROGRESS; results pending                                                              |
+| Price data and splits              | Not started (blocked on spike)                                                                                                                                          |
+| Scoring pipeline (fin-ratios)      | Not started. Fundamentals-only part (3a) can start now; valuation part (3b) is blocked on prices                                                                        |
+| Screener and company UI            | Not started                                                                                                                                                             |
+| Auth                               | Not started                                                                                                                                                             |
+| Fidelity (SnapTrade) sync          | Not started                                                                                                                                                             |
+| Backtest and forward test          | Not started                                                                                                                                                             |
+| AWS deploy                         | Not started                                                                                                                                                             |
 
 ## Price-source spike (session 1b)
 
@@ -154,13 +159,44 @@ Pass criteria for going with Tiingo:
 
 If it passes: session 2 plans around the symbol cap and pacing, and we decide free versus the $30 plan. If it fails: check Twelve Data first.
 
-Results: (paste the spike output summary here when available)
+Results, run 1 (2026-11-23; 13 tickers, vendor data, spot-checked only against my own memory and a few known corporate actions):
+
+- All 11 expected splits present with the right date and factor. Tiingo's factors are rounded (AAPL 2014 returned 7.000007), so compare with a tolerance and store a clean numerator/denominator.
+- Raw close jumps at every split and adjClose is smooth. No missing trading days versus SPY. BRK-B resolves. Newest bar was the prior trading day.
+- Real splits not on my list also appeared: KO 2012-08-13 (2:1) and BRK-B 2010-01-21 (50:1).
+- GOOGL 2014-04-03 (class C share dividend) shows a 0.5x move with NO split recorded. Check adjClose around that date. Do not assume splitFactor catches every share-count event.
+- Bandwidth: 126 bytes/row, about 269 MB for a full 503-symbol backfill. Pacing: about 10.1 hours per full pass at 50 requests/hour.
+- NOT YET TESTED: revised raw closes (needs a rerun a few days later), when the day's bar appears, Power plan limits.
+
+Constraint 1: the cap is 500 unique symbols/month (confirmed on Tiingo's pricing page). The S&P universe is 500 companies (by CIK) plus SPY = 501. Trim and keep some headroom for index changes (my inference: removed members still count within the month).
+
+## As-of universe report (session 1c)
+
+Run on 2026-11-23 after `pnpm run ingest facts --all`, for as-of 2026-11-23 and 2022-12-31. Universe: 500 current S&P 500 members (402 industrial, 69 financial, 29 real_estate). Saved JSON: `data/asof-report.json` (today) and `data/asof-report-2022-12-31.json`. Numbers below are from the script output; explanations marked "inferred" were NOT verified.
+
+**Strict vs fallback (industrial records):**
+
+| Measure                            | Strict | Fallback |
+| ---------------------------------- | ------ | -------- |
+| Revenue coverage, as-of today      | 97.5%  | 99.8%    |
+| Revenue coverage, as-of 2022-12-31 | 72.3%  | 99.1%    |
+| Newest record unusable, today      | 4      | 0        |
+| Newest record unusable, 2022-12-31 | 6      | 0        |
+
+- Newest unusable under strict today: EW, FTV, TMO, KEYS (all MISSING_NET_INCOME). At 2022-12-31 (all routes): A, AVY, BR, IFF, KKR, SYY, WST; one non-industrial company is still unusable under fallback and was not identified.
+- Today fallback fills mostly interestExpense (346 cells) and ebt (317). Inferred cause: tags are chosen by coverage over the window, so a company that moved to a newer tag loses the years on the other side (the ASC 606 switch around 2018 looks like the main case).
+- Cost of fallback: a few extra warnings. Today: GROSS_PROFIT_EXCEEDS_REVENUE 4 to 5 records, REVENUE_JUMP 17 to 18. At 2022-12-31: REVENUE_JUMP 9 to 17, EBIT_EXCEEDS_REVENUE 1 to 5, NONPOSITIVE_REVENUE 0 to 5, GROSS_PROFIT_EXCEEDS_REVENUE 1 to 3. Most flagged REVENUE_JUMPs are cruise lines, casinos, LYV, MRNA, DASH and TSLA (plausible real swings; checked only against general knowledge, not filings).
+- Partial revenue tags (SalesRevenueGoodsNet, SalesRevenueServicesNet) supply 143 industrial records at 2022-12-31 and 3 today. None of the flagged records used them. Not verified whether those values are right.
+- **Decision: fallback is now the default** (applied 2026-11-23): `asof.ts` default and AsOfOptions comment changed, `asof-smoke.ts` now takes `--strict` to opt out. The strict and fallback tests in `asof.test.ts` pass the policy explicitly. The full test run after this change was not seen by the assistant; confirm `pnpm vitest run` passes.
+- All 44 unusable industrial records today are explained: 38 MISSING_TOTAL_ASSETS (one per company), 5 GROSS_PROFIT_EXCEEDS_REVENUE (DD 1, NI 4), 1 CASH_EXCEEDS_ASSETS.
+
+**Companies with no records (decision: leave them unscorable, option 1).** Today XOM, HONA, VYLR have companyfacts HTTP 200 but only 10-Q facts and no 10-K, so factsToRows keeps 0 rows. The stored CIKs are 2115436 (ExxonMobil Holdings Corporation), 2089271 (Honeywell Aerospace Inc.) and 2128626 (Vylor Inc.). Inferred, not checked on EDGAR: new registrants or successor CIKs with no annual report yet. Scorers must treat zero records as "unscorable", not as an error. Follow-up if XOM is wanted in the screen: an alias-CIK table so a predecessor CIK's facts are stored under the same company_id (the sec_facts unique index includes accn, so no collision); the predecessor CIK must be checked on EDGAR first. Not appropriate for a spin-off like HONA. At 2022-12-31, 20 companies have no records: APO, BLK, BG, CEG, CRH, XOM, FDXF, GEHC, GEV, HONA, Q, RDDT, SNDK, SKYD, SW, SOLV, TKO, VLTO, VYLR, FERG. Consistent with spin-offs, IPOs and new CIKs; individually unverified. A backtest cannot score them at that date.
 
 ## Now: working while the spike results come in
 
 Safe to work on:
 
-1. **Full S&P 500 fundamentals run plus an as-of universe report.** `pnpm run ingest facts --all`, then run the as-of extractor over every company and count issue codes (`TAG_GAP`, `MISSING_REVENUE`, `YEAR_GAP`, `DUPLICATE_YEAR_LABEL`, `SHARES_JUMP`, unusable records). This settles the strict-versus-fallback default (issue 6) and the small-company and Home Depot gap (issue 3). The report script (`asof-universe-report.ts`) is NOT written yet.
+1. **DONE (2026-11-23): full S&P 500 fundamentals run plus the as-of universe report.** See "As-of universe report (session 1c)". Remaining: the open items in Known issues 9 to 16.
 2. **Session 3a: fundamentals-only scoring** (safety gates, quality, improving-fundamentals signals). Cautions, from the standard formulas and NOT yet checked against the installed library:
    - Skip any Piotroski test that uses share counts until shares are adjusted.
    - Beneish probably needs fields not in `NUMERIC_FIELDS` (for example SG&A and PP&E), so `concepts.ts` may need new fields first.
@@ -190,18 +226,26 @@ Housekeeping: do not retire the legacy `extractAnnualRecords` path until the uni
 
 1. **Share-split distortion**: older years aren't restated (Apple FY2019 shows 17,773M vs FY2018 4,755M after the 2020 4-for-1 split). SHARES_JUMP warns, and adjustShares in asof.ts is a no-op until corporate_actions exists. Do NOT feed sharesOutstanding to scorers until it is adjusted.
 2. `toFinRatiosSeries` still passes flagged shares through; drop them before scoring.
-3. Home Depot and small companies not yet tested.
+3. Home Depot: tested in the 1c report; its newest record has only a TAG_GAP under strict (fallback fills it). Small companies not tested (the universe is the S&P 500 only).
 4. Unverified: SEC submissions endpoint returns `sic`/`sicDescription` as assumed.
 5. Survivorship bias: the universe is today's S&P 500. Wikipedia's changes table could rebuild history later.
-6. Decide the strict versus fallback default from real data (needs the universe report).
+6. **DONE (2026-11-23)**: fallback is the default (see the 1c section).
 7. Retire the legacy extractAnnualRecords path, then remove availableDate.
 8. Price source undecided: see "Price-source spike" for the symbol cap (503 + SPY vs 500), the 50 requests/hour pacing, and the unverified items.
+9. **No-10-K companies**: XOM, HONA, VYLR have 0 rows (see 1c section). Left unscorable by decision. Option 2 (alias CIK) deferred.
+10. **Mixed filing vintages**: revenue and tagged GrossProfit come from different filings in 107 of 1,822 industrial records with both fields (today). Implied margin above 90% or below 0 in 4: DD 2017 and 2018, NI 2018 and 2019. DD FY2018 (margin 0.91) is flagged by no check. Verified in sec_facts for DD: revenue was restated twice (FY2018: 85,977M in the 2019 filing, 22,594M in the 2020 filing) while GrossProfit exists only in the 2019 filing. Impact looks small; not fixed. The report does not measure distortion in the other ~103 mismatched records. If it needs fixing: derive gross profit from revenue and cost taken from the same filing as the revenue.
+11. **NI (NiSource) scope mismatch**: GrossProfit equals total revenue (4,874.6M FY2017) but the fallback revenue tag covers only customer-contract revenue (4,730.2M), so GROSS_PROFIT_EXCEEDS_REVENUE on 2016 to 2019 (4 unusable records today). Inferred from the numbers; left as is.
+12. **Zero revenue shadows other tags (ETN)**: `Revenues` is 0 for FY2012 to FY2015 in every filing (verified in sec_facts), and it is first in priority, so it wins; likely also skews tag choice. Appears only at older as-of dates (not in today's window). VRT FY2017 also has NONPOSITIVE_REVENUE. Proposed fix, deferred (2 companies at 2022-12-31, 1 today): skip a non-positive revenue value when another candidate tag has a positive value for the same period, in both tag choice and the per-period lookup; needs `asof.test.ts` changes.
+13. **Revenue still missing under fallback (industrial, today)**: 9 records in 3 companies; APA and LHX are expected to be among them (unverified, see `data/asof-report.json`). APA: the only revenue-like tag found was BusinessAcquisitionsProFormaRevenue (not usable). LHX: tracked revenue ends 2025-01-03 but the newest period ends 2026-01-02 and no revenue tag has a value for it. Next step: `sec-inspect.ts APA LHX --tags='.'` and look at the largest annual values.
+14. **STALE_SERIES**: CLX, SKYD, FERG. Not examined.
+15. **MISSING_TOTAL_ASSETS**: 38 industrial records, one per company (38 of the 44 unusable records). Which year they fall in was not checked (guess: the oldest year in the window).
+16. **Short histories**: 36 companies have fewer than 10 records today; 15 have 5 or fewer (SKYD 2; FDXF, Q 3; BLK, FERG, GEV, RDDT, SNDK, SOLV, SW 4; BG, CRH, GEHC, TKO, VLTO 5). Some are recent registrants; BLK, BG, SW, CRH may be CIK changes after reorganizations. Unverified.
 
 ## Suggested sessions (one chat each; attach this file plus only the files named)
 
 1. **DONE**: As-of extractor refactor (reads sec_facts; one-tag-per-series). Split adjustment is only a hook (adjustShares), finished in session 2. Files: `src/lib/sec/*`, `schema.ts`.
    - 1b. **IN PROGRESS**: Price-source spike. Script written; waiting on live results. Outcome decides session 2.
-   - 1c. Universe-wide as-of report (write `asof-universe-report.ts`; run after `ingest facts --all`). Files: `src/lib/sec/asof-db.ts`, `scripts/asof-smoke.ts`.
+   - 1c. **DONE (2026-11-23)**: Universe-wide as-of report (`scripts/asof-universe-report.ts`, plus `scripts/sec-inspect.ts`). Open items: known issues 9 to 16.
 2. Price and corporate-action ingestion (source decided by the spike; throttled, resumable client; finish split adjustment through the `adjustShares` hook). Files: `schema.ts`, `src/lib/ingest/facts.ts`, `src/lib/sec/asof.ts`, spike results.
 3. Scoring pipeline. Files: extractor output types, fin-ratios types.
    - 3a. Fundamentals-only: safety gates, quality, improvement signals. Can start now.

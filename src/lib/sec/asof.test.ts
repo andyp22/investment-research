@@ -118,7 +118,10 @@ describe("buildRecords: one tag per series", () => {
   });
 
   it("strict: keeps the better-covered tag and leaves the gap null with TAG_GAP", () => {
-    const fy18 = buildRecords(apple, { asOf: "2021-03-01" })[0]!;
+    const fy18 = buildRecords(apple, {
+      asOf: "2021-03-01",
+      tagPolicy: "strict",
+    })[0]!;
     expect(fy18.revenue).toBeNull();
     expect(codes(fy18)).toContain("TAG_GAP");
     expect(fy18.usable).toBe(true);

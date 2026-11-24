@@ -2,7 +2,7 @@
  * Print as-of annual records from the DB (sec_facts) for a few tickers and dates.
  *
  * Usage:
- *   pnpm tsx --env-file=.env.local scripts/asof-smoke.ts [TICKER...] [YYYY-MM-DD...] [--fallback]
+ *   pnpm tsx --env-file=.env.local scripts/asof-smoke.ts [TICKER...] [YYYY-MM-DD...] [--strict]
  * Defaults: AAPL JPM COST, dates 2019-12-31, 2022-12-31 and today.
  */
 import { eq } from "drizzle-orm";
@@ -15,7 +15,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
-  const tagPolicy = args.includes("--fallback") ? "fallback" : "strict";
+  const tagPolicy = args.includes("--strict") ? "strict" : "fallback";
   const given = args.filter((a) => !a.startsWith("--"));
   const dates = given.filter((a) => DATE.test(a));
   const tickers = given
