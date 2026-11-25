@@ -58,6 +58,9 @@ export const CONCEPTS: Record<
     i("StockholdersEquity"),
     i("StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"),
   ],
+  totalLiabilities: [i("Liabilities")],
+  // Can legitimately be negative (accumulated deficit); no positive-only handling.
+  retainedEarnings: [i("RetainedEarningsAccumulatedDeficit")],
   cash: [
     i("CashAndCashEquivalentsAtCarryingValue"),
     i("CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"),

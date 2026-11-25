@@ -14,3 +14,5 @@ export type {
   NumericField,
   Provenance,
 } from "./types";
+export { assessScorability } from "./scorability";
+export type { Scorability, ScorabilityStatus } from "./scorability";

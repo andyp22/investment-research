@@ -145,6 +145,14 @@ async function main(): Promise<void> {
     margin: number;
   }[] = [];
   const perCompany: Record<string, unknown> = {};
+  /** Records that tag Liabilities themselves: how far is assets minus equity from the tagged value? */
+  const liabilityChecks: {
+    ticker: string;
+    periodEnd: string;
+    taggedLiabilities: number;
+    derivedLiabilities: number;
+    relativeGap: number;
+  }[] = [];
 
   for (const m of members) {
     byRoute.set(m.route, (byRoute.get(m.route) ?? 0) + 1);
@@ -169,6 +177,25 @@ async function main(): Promise<void> {
             missingRevenuePeriodsByTicker.set(m.ticker, periodEnds);
           }
           revenueTagUse.set(tag, (revenueTagUse.get(tag) ?? 0) + 1);
+          const liabilitiesProvenance = r.provenance.totalLiabilities;
+          if (
+            liabilitiesProvenance &&
+            !liabilitiesProvenance.derived &&
+            r.totalLiabilities !== null &&
+            r.totalLiabilities > 0 &&
+            r.totalAssets !== null &&
+            r.totalEquity !== null
+          ) {
+            const derivedLiabilities = r.totalAssets - r.totalEquity;
+            liabilityChecks.push({
+              ticker: m.ticker,
+              periodEnd: r.periodEnd,
+              taggedLiabilities: r.totalLiabilities,
+              derivedLiabilities,
+              relativeGap:
+                (derivedLiabilities - r.totalLiabilities) / r.totalLiabilities,
+            });
+          }
           const rv = r.provenance.revenue;
           const gp = r.provenance.grossProfit;
           if (rv && gp && !gp.derived && r.revenue && r.grossProfit !== null) {
@@ -297,6 +324,35 @@ async function main(): Promise<void> {
     "Records with revenue-consistency warnings or errors, fallback, industrial:",
   );
   console.table(suspects.slice(0, 60));
+
+  if (liabilityChecks.length > 0) {
+    const sortedGaps = liabilityChecks
+      .map((check) => check.relativeGap)
+      .sort((first, second) => first - second);
+    const medianGap = sortedGaps[Math.floor(sortedGaps.length / 2)]!;
+    const within = (limit: number) =>
+      liabilityChecks.filter((check) => Math.abs(check.relativeGap) <= limit)
+        .length;
+    console.log(
+      `\nDerived liabilities (assets - equity) versus tagged Liabilities, fallback, industrial: ${liabilityChecks.length} records with both. ` +
+        `Within 1%: ${pct(within(0.01), liabilityChecks.length)}, within 5%: ${pct(within(0.05), liabilityChecks.length)}, median relative gap ${(100 * medianGap).toFixed(2)}% (positive = derived is larger).`,
+    );
+    console.table(
+      [...liabilityChecks]
+        .sort(
+          (first, second) =>
+            Math.abs(second.relativeGap) - Math.abs(first.relativeGap),
+        )
+        .slice(0, 20)
+        .map((check) => ({
+          ticker: check.ticker,
+          periodEnd: check.periodEnd,
+          tagged$M: (check.taggedLiabilities / 1e6).toFixed(0),
+          derived$M: (check.derivedLiabilities / 1e6).toFixed(0),
+          gapPct: (100 * check.relativeGap).toFixed(1),
+        })),
+    );
+  }
 
   const odd = mismatches.filter((x) => x.margin > 0.9 || x.margin < 0);
   console.log(

@@ -275,3 +275,99 @@ describe("latestFirstFiled", () => {
     expect(latestFirstFiled(fy20, ["revenue", "totalDebt"])).toBe("2020-10-30");
   });
 });
+
+describe("buildRecords: liabilities and retained earnings", () => {
+  it("reads both as balance sheet values, keeping a negative retained earnings", () => {
+    const rows = [
+      ...base(),
+      iRow("Liabilities", Y1, 300, F1),
+      iRow("Liabilities", Y2, 310, F2),
+      iRow("Liabilities", Y3, 320, F3),
+      iRow("RetainedEarningsAccumulatedDeficit", Y1, 50, F1),
+      iRow("RetainedEarningsAccumulatedDeficit", Y2, -20, F2),
+      iRow("RetainedEarningsAccumulatedDeficit", Y3, -40, F3),
+    ];
+    const records = buildRecords(rows, { asOf: "2021-03-01" });
+    expect(records.map((record) => record.totalLiabilities)).toEqual([
+      300, 310, 320,
+    ]);
+    expect(records.map((record) => record.retainedEarnings)).toEqual([
+      50, -20, -40,
+    ]);
+    expect(records.flatMap(codes)).not.toContain("TAG_GAP");
+  });
+
+  it("leaves both null when the filer does not tag them", () => {
+    const records = buildRecords(base(), { asOf: "2021-03-01" });
+    expect(records[0]!.totalLiabilities).toBeNull();
+    expect(records[0]!.retainedEarnings).toBeNull();
+  });
+});
+
+describe("buildRecords: derived total liabilities", () => {
+  const equityRows = (
+    first: number,
+    second: number,
+    third: number,
+  ): FactRow[] => [
+    iRow("StockholdersEquity", Y1, first, F1),
+    iRow("StockholdersEquity", Y2, second, F2),
+    iRow("StockholdersEquity", Y3, third, F3),
+  ];
+
+  it("derives assets minus equity when Liabilities is untagged, and says so", () => {
+    const records = buildRecords([...base(), ...equityRows(200, 210, 220)], {
+      asOf: "2021-03-01",
+    });
+    expect(records.map((record) => record.totalLiabilities)).toEqual([
+      300, 300, 300,
+    ]);
+    const provenance = records[0]!.provenance.totalLiabilities!;
+    expect(provenance.derived).toBe(true);
+    expect(provenance.tags).toEqual(["Assets", "StockholdersEquity"]);
+    expect(codes(records[0]!)).toContain("LIABILITIES_DERIVED");
+  });
+
+  it("prefers the tagged value and adds no warning", () => {
+    const records = buildRecords(
+      [
+        ...base(),
+        ...equityRows(200, 210, 220),
+        iRow("Liabilities", Y1, 310, F1),
+      ],
+      { asOf: "2021-03-01" },
+    );
+    expect(records[0]!.totalLiabilities).toBe(310);
+    expect(records[0]!.provenance.totalLiabilities?.derived).toBe(false);
+    expect(codes(records[0]!)).not.toContain("LIABILITIES_DERIVED");
+    // Other periods have no tag, so they fall through to the derived value.
+    expect(records[1]!.totalLiabilities).toBe(300);
+    expect(codes(records[1]!)).toContain("LIABILITIES_DERIVED");
+  });
+
+  it("leaves liabilities null when equity is missing", () => {
+    const records = buildRecords(base(), { asOf: "2021-03-01" });
+    expect(records.every((record) => record.totalLiabilities === null)).toBe(
+      true,
+    );
+    expect(records.flatMap(codes)).not.toContain("LIABILITIES_DERIVED");
+  });
+
+  it("does not derive a negative value when equity exceeds assets", () => {
+    const records = buildRecords([...base(), ...equityRows(600, 610, 620)], {
+      asOf: "2021-03-01",
+    });
+    expect(records[0]!.totalLiabilities).toBeNull();
+    expect(codes(records[0]!)).toContain("EQUITY_EXCEEDS_ASSETS");
+  });
+
+  it("is first public only when both components were", () => {
+    const lateEquity = iRow("StockholdersEquity", Y1, 200, "2019-06-01");
+    const records = buildRecords([...base(), lateEquity], {
+      asOf: "2021-03-01",
+    });
+    expect(records[0]!.provenance.totalLiabilities?.firstFiled).toBe(
+      "2019-06-01",
+    );
+  });
+});

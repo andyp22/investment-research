@@ -42,6 +42,8 @@ export const NUMERIC_FIELDS = [
   "interestExpense",
   "totalAssets",
   "totalEquity",
+  "totalLiabilities",
+  "retainedEarnings",
   "totalDebt",
   "cash",
   "currentAssets",

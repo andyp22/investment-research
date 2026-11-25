@@ -244,6 +244,8 @@ function buildRecord(
   const rec = emptyRecord(end);
   const policy = options.tagPolicy ?? "fallback";
   let revenueHit: Hit | null = null;
+  /** The hit used for each field, so derived fields can cite their components. */
+  const hitsByField: Partial<Record<NumericField, Hit>> = {};
 
   for (const field of NUMERIC_FIELDS) {
     if (field === "totalDebt") {
@@ -297,6 +299,7 @@ function buildRecord(
       }
       rec[field] = val;
       rec.provenance[field] = provenanceFrom([hit], false);
+      hitsByField[field] = hit;
       if (field === "revenue") revenueHit = hit;
     }
   }
@@ -307,6 +310,29 @@ function buildRecord(
     if (cost) {
       rec.grossProfit = revenueHit.val - cost.val;
       rec.provenance.grossProfit = provenanceFrom([revenueHit, cost], true);
+    }
+  }
+
+  // Total liabilities fallback: total assets - total equity, per period, when Liabilities is untagged.
+  // About a third of industrial S&P 500 companies never tag it. The derived value can overstate liabilities
+  // when the equity tag excludes noncontrolling interests or mezzanine equity exists. Skipped when negative
+  // (equity above assets already makes the record unusable).
+  if (rec.totalLiabilities === null) {
+    const assetsHit = hitsByField.totalAssets;
+    const equityHit = hitsByField.totalEquity;
+    if (assetsHit && equityHit && assetsHit.val - equityHit.val >= 0) {
+      rec.totalLiabilities = assetsHit.val - equityHit.val;
+      rec.provenance.totalLiabilities = provenanceFrom(
+        [assetsHit, equityHit],
+        true,
+      );
+      rec.issues.push(
+        issue(
+          "warn",
+          "LIABILITIES_DERIVED",
+          `totalLiabilities: Liabilities is not tagged for ${end}; derived as total assets minus total equity (may include noncontrolling or mezzanine equity).`,
+        ),
+      );
     }
   }
   return rec;
