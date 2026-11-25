@@ -219,13 +219,23 @@ export function checkRawVsAdjusted(
   return out;
 }
 
-/** Large one-day raw moves with no recorded split: either a missed split or a real crash. Needs a human look. */
+/** A cash dividend worth this share of the prior close or more is almost certainly a share distribution booked as cash. */
+const LARGE_DIVIDEND_SHARE = 0.2;
+const isLargeDividend = (cur: PriceRow, prev: PriceRow): boolean =>
+  cur.divCash > 0 &&
+  prev.close > 0 &&
+  cur.divCash / prev.close >= LARGE_DIVIDEND_SHARE;
+
+/**
+ * Large one-day raw moves with no recorded split: either a missed split or a real crash. Needs a human look.
+ * Moves explained by a large dividend are left to checkLargeDividends so they are not reported twice.
+ */
 export function checkMissedSplits(ticker: string, rows: PriceRow[]): Finding[] {
   const hits: string[] = [];
   for (let i = 1; i < rows.length; i++) {
     const cur = rows[i]!;
     const prev = rows[i - 1]!;
-    if (isSplit(cur) || prev.close <= 0) continue;
+    if (isSplit(cur) || prev.close <= 0 || isLargeDividend(cur, prev)) continue;
     const ratio = cur.close / prev.close;
     if (ratio <= 0.55 || ratio >= 1.8)
       hits.push(`${cur.date} x${ratio.toFixed(2)}`);
@@ -246,6 +256,44 @@ export function checkMissedSplits(ticker: string, rows: PriceRow[]): Finding[] {
       "missed-splits",
       ticker,
       `${hits.length} large move(s) with no split recorded: ${hits.slice(0, 5).join(", ")}`,
+    ),
+  ];
+}
+
+/**
+ * Dividends of 20% or more of the share price. GOOGL 2014-04-03 is booked as a $567.97 cash dividend with
+ * splitFactor 1: adjClose treats it correctly as a 2-for-1 equivalent, but corporate actions built from
+ * divCash and splitFactor would show a 50% dividend and miss the doubling in share count.
+ */
+export function checkLargeDividends(
+  ticker: string,
+  rows: PriceRow[],
+): Finding[] {
+  const hits: string[] = [];
+  for (let i = 1; i < rows.length; i++) {
+    const cur = rows[i]!;
+    const prev = rows[i - 1]!;
+    if (!isLargeDividend(cur, prev)) continue;
+    hits.push(
+      `${cur.date} $${cur.divCash.toFixed(2)} = ${((100 * cur.divCash) / prev.close).toFixed(0)}% of the prior close (raw close x${(cur.close / prev.close).toFixed(2)})`,
+    );
+  }
+  if (hits.length === 0) {
+    return [
+      finding(
+        "PASS",
+        "large-dividends",
+        ticker,
+        "no dividend of 20% or more of the share price",
+      ),
+    ];
+  }
+  return [
+    finding(
+      "WARN",
+      "large-dividends",
+      ticker,
+      `${hits.length} dividend(s) that look like a share distribution booked as cash: ${hits.slice(0, 3).join("; ")}. Treat as a split-like event, not a dividend`,
     ),
   ];
 }

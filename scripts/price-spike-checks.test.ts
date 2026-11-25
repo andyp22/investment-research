@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   checkCalendarGaps,
+  checkLargeDividends,
   checkMissedSplits,
   checkRawVsAdjusted,
   checkSplits,
@@ -121,6 +122,33 @@ describe("checkMissedSplits", () => {
     expect(statuses(checkMissedSplits("AAPL", splitSeries()))).toEqual([
       "PASS",
     ]);
+  });
+});
+
+describe("checkLargeDividends", () => {
+  /** GOOGL 2014-04-03 as Tiingo returns it: a $567.97 "dividend", no split, smooth adjClose. */
+  const googl = (): PriceRow[] => [
+    row("2014-04-02", 1135.1, { adjClose: 28.195 }),
+    row("2014-04-03", 571.5, { adjClose: 28.304, divCash: 567.971668498 }),
+    row("2014-04-04", 545.25, { adjClose: 27.004 }),
+  ];
+
+  it("warns on a dividend that is half the share price", () => {
+    const f = checkLargeDividends("GOOGL", googl());
+    expect(statuses(f)).toEqual(["WARN"]);
+    expect(f[0]!.detail).toContain("2014-04-03");
+  });
+
+  it("passes ordinary dividends", () => {
+    const rows = [
+      row("2021-01-04", 100),
+      row("2021-01-05", 99.5, { divCash: 0.5 }),
+    ];
+    expect(statuses(checkLargeDividends("KO", rows))).toEqual(["PASS"]);
+  });
+
+  it("is not double-reported as a missed split", () => {
+    expect(statuses(checkMissedSplits("GOOGL", googl()))).toEqual(["PASS"]);
   });
 });
 

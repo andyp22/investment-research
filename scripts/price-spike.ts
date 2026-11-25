@@ -19,6 +19,7 @@ import {
   checkDividends,
   checkFreshness,
   checkKnownCloses,
+  checkLargeDividends,
   checkMissedSplits,
   checkRawVsAdjusted,
   checkSplits,
@@ -163,6 +164,7 @@ async function main(): Promise<void> {
     f.push(...checkSplits(t, rows, EXPECTED_SPLITS[t] ?? []));
     f.push(...checkRawVsAdjusted(t, rows));
     f.push(...checkMissedSplits(t, rows));
+    f.push(...checkLargeDividends(t, rows));
     f.push(...checkFreshness(t, rows, today));
     f.push(...checkDividends(t, rows, today));
     f.push(...checkKnownCloses(t, rows, KNOWN_CLOSES));
