@@ -44,6 +44,9 @@ export const companies = pgTable(
     name: text("name"),
     sic: text("sic"),
     sicDescription: text("sic_description"),
+    /** GICS sector and sub-industry from the constituents CSV. Current classification, not point-in-time. */
+    gicsSector: text("gics_sector"),
+    gicsSubIndustry: text("gics_sub_industry"),
     exchange: text("exchange"),
     scoringRoute: scoringRoute("scoring_route")
       .notNull()

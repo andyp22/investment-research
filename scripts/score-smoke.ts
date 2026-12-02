@@ -5,6 +5,10 @@
  * Usage:
  *   pnpm tsx --env-file=.env.local scripts/score-smoke.ts [TICKER...] [YYYY-MM-DD] [--strict]
  * Defaults: AAPL COST HD KO VRT, as-of today.
+ * Needs `companies.gics_sector`: run `pnpm run db:push` and `pnpm run ingest universe` first.
+ *
+ * The current-ratio and interest-coverage gates compare each company with the median of its GICS sector, so
+ * the script first builds the sector benchmarks over the whole universe (a minute or so).
  *
  * The library comparison feeds it our total debt as long-term debt and the same share count in both years,
  * so its no_dilution is meaningless and ignored. Any other mismatch is a difference in formula or
@@ -13,16 +17,12 @@
 import { eq } from "drizzle-orm";
 import { piotroskiFScore } from "fin-ratios";
 import { db, pool, schema } from "../src/lib/db";
-import { latestFirstFiled } from "../src/lib/sec/asof";
-import { getRecordsAsOf } from "../src/lib/sec/asof-db";
-import { evaluateAltmanPrime } from "../src/lib/scoring/altman";
 import { checkEligibility } from "../src/lib/scoring/eligibility";
-import {
-  evaluatePiotroski,
-  scorePiotroski,
-} from "../src/lib/scoring/piotroski";
-import { evaluateSafetyGates } from "../src/lib/scoring/safety-gates";
+import { computeFundamentals } from "../src/lib/scoring/fundamentals";
+import { benchmarksForSector } from "../src/lib/scoring/peers";
+import { loadPeerBenchmarks } from "../src/lib/scoring/peers-db";
 import type { ScoreSignal } from "../src/lib/scoring/types";
+import { getRecordsAsOf } from "../src/lib/sec/asof-db";
 import type { AnnualRecord } from "../src/lib/sec/types";
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -34,7 +34,7 @@ function printSignals(title: string, signals: ScoreSignal[]): void {
       signal: signal.name,
       status: signal.status,
       value: signal.value === null ? "-" : Number(signal.value.toFixed(4)),
-      reason: signal.reason.slice(0, 90),
+      reason: signal.reason.slice(0, 110),
     })),
   );
   for (const signal of signals)
@@ -124,9 +124,30 @@ async function main(): Promise<void> {
     ? tickers
     : ["AAPL", "COST", "HD", "KO", "VRT"];
 
+  console.log(`Building sector benchmarks for ${asOf}...`);
+  const benchmarkTable = await loadPeerBenchmarks({ asOf, tagPolicy });
+  console.log("Sector medians (companies with a computable value):");
+  console.table(
+    [...benchmarkTable.currentRatio.keys()].sort().map((sector) => {
+      const currentRatio = benchmarkTable.currentRatio.get(sector)!;
+      const coverage = benchmarkTable.interestCoverage.get(sector);
+      return {
+        sector,
+        currentRatioCompanies: currentRatio.count,
+        currentRatioMedian: Number(currentRatio.median.toFixed(2)),
+        coverageCompanies: coverage?.count ?? 0,
+        coverageMedian: coverage ? Number(coverage.median.toFixed(2)) : "-",
+      };
+    }),
+  );
+
   for (const ticker of useTickers) {
     const [company] = await db
-      .select({ id: schema.companies.id, route: schema.companies.scoringRoute })
+      .select({
+        id: schema.companies.id,
+        route: schema.companies.scoringRoute,
+        sector: schema.companies.gicsSector,
+      })
       .from(schema.companies)
       .where(eq(schema.companies.ticker, ticker))
       .limit(1);
@@ -141,7 +162,7 @@ async function main(): Promise<void> {
     });
     const eligibility = checkEligibility(company.route, records);
     console.log(
-      `\n=== ${ticker} as of ${asOf} (${tagPolicy}, route ${company.route}) ===`,
+      `\n=== ${ticker} as of ${asOf} (${tagPolicy}, route ${company.route}, sector ${company.sector ?? "unknown"}) ===`,
     );
     if (!eligibility.eligible) {
       console.log(
@@ -157,33 +178,35 @@ async function main(): Promise<void> {
       `  Newest record ${newest.periodEnd}; prior ${prior?.periodEnd ?? "none"}`,
     );
 
-    const gateSignals = evaluateSafetyGates(newest);
-    const altmanSignal = evaluateAltmanPrime(newest);
-    const piotroskiSignals = evaluatePiotroski(newest, prior);
-    printSignals("Safety gates", [...gateSignals, altmanSignal]);
-    printSignals("Piotroski", piotroskiSignals);
-    const score = scorePiotroski(piotroskiSignals);
-    console.log(
-      `  Piotroski: ${score.passedCount} of ${score.computableCount} computable tests passed`,
-    );
-    if (prior) compareWithLibrary(newest, prior, piotroskiSignals);
+    const fundamentals = computeFundamentals(company.route, records, {
+      peerBenchmarks: benchmarksForSector(benchmarkTable, company.sector),
+    });
+    if (!fundamentals.scored) continue; // cannot happen: eligibility was checked above
 
-    const everySignal = [...gateSignals, altmanSignal, ...piotroskiSignals];
-    const fieldsUsed = [
-      ...new Set(everySignal.flatMap((signal) => signal.fieldsUsed)),
-    ];
-    const firstPublic = latestFirstFiled(newest, fieldsUsed);
-    console.log(`  Inputs first public on: ${firstPublic ?? "unknown"}`);
+    printSignals("Safety gates", fundamentals.gates);
+    printSignals("Informational (not gates)", fundamentals.informational);
+    printSignals("Piotroski", fundamentals.piotroski.signals);
+    console.log(
+      `  Piotroski: ${fundamentals.piotroski.score.passedCount} of ${fundamentals.piotroski.score.computableCount} computable tests passed`,
+    );
+    if (prior)
+      compareWithLibrary(newest, prior, fundamentals.piotroski.signals);
+    printSignals("Improvement (3-year trend)", fundamentals.improvement);
+    console.log(
+      `  Failed gates: ${fundamentals.failedGates.join(", ") || "none"}`,
+    );
+    console.log(
+      `  Gates not checked: ${fundamentals.uncheckedGates.join(", ") || "none"}`,
+    );
+    const firstPublic = fundamentals.inputsFirstPublicOn;
+    console.log(
+      `  Inputs first public on (all records used): ${firstPublic ?? "unknown"}`,
+    );
     if (firstPublic && firstPublic > asOf)
       console.log(`  LEAK: inputs first public ${firstPublic} > ${asOf}`);
-    const carried = newest.issues.filter((issue) =>
-      ["TAG_SWITCH", "TAG_GAP", "LIABILITIES_DERIVED", "SHARES_JUMP"].includes(
-        issue.code,
-      ),
-    );
-    if (carried.length > 0)
+    if (fundamentals.carriedWarnings.length > 0)
       console.log(
-        `  Carried warnings: ${[...new Set(carried.map((issue) => issue.code))].join(", ")}`,
+        `  Carried warnings: ${fundamentals.carriedWarnings.join(", ")}`,
       );
   }
 }

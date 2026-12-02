@@ -145,6 +145,12 @@ async function main(): Promise<void> {
     margin: number;
   }[] = [];
   const perCompany: Record<string, unknown> = {};
+  /** Current ratio of each industrial company's newest record (fallback policy); null when it cannot be computed. */
+  const newestCurrentRatios: {
+    ticker: string;
+    periodEnd: string;
+    ratio: number | null;
+  }[] = [];
   /** Records that tag Liabilities themselves: how far is assets minus equity from the tagged value? */
   const liabilityChecks: {
     ticker: string;
@@ -168,6 +174,20 @@ async function main(): Promise<void> {
           addCompany(industrial[p], m.ticker, built[p]);
       }
       if (m.route === "industrial") {
+        const newestFallbackRecord = built.fallback[built.fallback.length - 1];
+        if (newestFallbackRecord) {
+          const { currentAssets, currentLiabilities } = newestFallbackRecord;
+          newestCurrentRatios.push({
+            ticker: m.ticker,
+            periodEnd: newestFallbackRecord.periodEnd,
+            ratio:
+              currentAssets !== null &&
+              currentLiabilities !== null &&
+              currentLiabilities > 0
+                ? currentAssets / currentLiabilities
+                : null,
+          });
+        }
         for (const r of built.fallback) {
           const tag = r.provenance.revenue?.tags.join("+") ?? "(none)";
           if (r.revenue === null) {
@@ -350,6 +370,46 @@ async function main(): Promise<void> {
           tagged$M: (check.taggedLiabilities / 1e6).toFixed(0),
           derived$M: (check.derivedLiabilities / 1e6).toFixed(0),
           gapPct: (100 * check.relativeGap).toFixed(1),
+        })),
+    );
+  }
+
+  if (newestCurrentRatios.length > 0) {
+    const computed = newestCurrentRatios.flatMap((entry) =>
+      entry.ratio === null ? [] : [{ ...entry, ratio: entry.ratio }],
+    );
+    const notComputable = newestCurrentRatios.length - computed.length;
+    const countBelow = (limit: number) =>
+      computed.filter((entry) => entry.ratio < limit).length;
+    const countBetween = (lower: number, upper: number) =>
+      computed.filter((entry) => entry.ratio >= lower && entry.ratio < upper)
+        .length;
+    console.log(
+      `\nCurrent ratio (current assets / current liabilities) of the newest record, fallback, industrial: ` +
+        `${newestCurrentRatios.length} companies with records, ${computed.length} computable, ` +
+        `${notComputable} not computable (a value missing, or current liabilities not positive).`,
+    );
+    console.table([
+      ...[1.0, 0.9, 0.8, 0.5].map((limit) => ({
+        band: `below ${limit}`,
+        companies: countBelow(limit),
+        share: pct(countBelow(limit), computed.length),
+      })),
+      {
+        band: "1.0 up to 1.1 (just above the gate)",
+        companies: countBetween(1.0, 1.1),
+        share: pct(countBetween(1.0, 1.1), computed.length),
+      },
+    ]);
+    console.log("Lowest 25 current ratios:");
+    console.table(
+      [...computed]
+        .sort((first, second) => first.ratio - second.ratio)
+        .slice(0, 25)
+        .map((entry) => ({
+          ticker: entry.ticker,
+          periodEnd: entry.periodEnd,
+          currentRatio: Number(entry.ratio.toFixed(2)),
         })),
     );
   }

@@ -51,6 +51,7 @@ describe("parseUniverseCsv", () => {
     expect(entries.map((e) => e.ticker)).toEqual(["AAPL", "BRK-B", "NEWCO"]);
     expect(entries[0]!.cik).toBe(320193);
     expect(entries[0]!.gicsSector).toBe("Information Technology");
+    expect(entries[0]!.gicsSubIndustry).toBe("Technology Hardware");
     expect(entries[0]!.dateAdded).toBe("1982-11-30");
   });
   it("nulls out malformed dates and missing CIKs", () => {
@@ -59,5 +60,16 @@ describe("parseUniverseCsv", () => {
   });
   it("requires a ticker column", () => {
     expect(() => parseUniverseCsv("Name,Sector\nApple,Tech")).toThrow();
+  });
+  it("reads the snake_case headers that fetch-sp500.ts writes", () => {
+    const snakeCaseCsv = [
+      "symbol,security,gics_sector,gics_sub_industry,headquarters_location,date_added,cik,founded",
+      'AAPL,Apple Inc.,Information Technology,Technology Hardware,"Cupertino, California",1982-11-30,0000320193,1977',
+    ].join("\n");
+    const [entry] = parseUniverseCsv(snakeCaseCsv);
+    expect(entry!.gicsSector).toBe("Information Technology");
+    expect(entry!.gicsSubIndustry).toBe("Technology Hardware");
+    expect(entry!.dateAdded).toBe("1982-11-30");
+    expect(entry!.cik).toBe(320193);
   });
 });

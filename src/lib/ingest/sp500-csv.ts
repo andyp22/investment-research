@@ -4,6 +4,7 @@ export interface UniverseEntry {
   ticker: string;
   name: string | null;
   gicsSector: string | null;
+  gicsSubIndustry: string | null;
   dateAdded: string | null;
   cik: number | null;
 }
@@ -45,8 +46,14 @@ export function parseCsv(input: string): string[][] {
   return rows;
 }
 
+/** Lowercase, with underscores and hyphens read as spaces: "GICS Sector", "gics_sector" and "GICS-Sector" all match. */
+const normalizeHeaderName = (name: string): string =>
+  name.trim().toLowerCase().replace(/[_-]+/g, " ");
+
 const find = (header: string[], ...names: string[]) =>
-  header.findIndex((h) => names.includes(h.trim().toLowerCase()));
+  header.findIndex((headerName) =>
+    names.includes(normalizeHeaderName(headerName)),
+  );
 
 /**
  * Parse an S&P 500 constituents CSV (e.g. the datahub/Wikipedia export).
@@ -61,6 +68,7 @@ export function parseUniverseCsv(text: string): UniverseEntry[] {
   if (iTicker < 0) throw new Error('CSV needs a "Symbol" or "Ticker" column');
   const iName = find(header, "security", "name", "company");
   const iSector = find(header, "gics sector", "sector");
+  const iSubIndustry = find(header, "gics sub industry", "sub industry");
   const iAdded = find(header, "date added", "date first added", "dateadded");
   const iCik = find(header, "cik");
 
@@ -81,6 +89,7 @@ export function parseUniverseCsv(text: string): UniverseEntry[] {
       ticker: normalizeTicker(raw),
       name: cell(r, iName),
       gicsSector: cell(r, iSector),
+      gicsSubIndustry: cell(r, iSubIndustry),
       dateAdded: added && /^\d{4}-\d{2}-\d{2}$/.test(added) ? added : null,
       cik: Number.isFinite(cik) ? cik : null,
     });

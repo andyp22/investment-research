@@ -65,6 +65,8 @@ export async function ingestUniverse(
           name: entry.name ?? sub.name,
           sic: sub.sic,
           sicDescription: sub.sicDescription,
+          gicsSector: entry.gicsSector,
+          gicsSubIndustry: entry.gicsSubIndustry,
           exchange: sub.exchanges[0] ?? null,
           scoringRoute: route,
         })
@@ -75,6 +77,8 @@ export async function ingestUniverse(
             name: entry.name ?? sub.name,
             sic: sub.sic,
             sicDescription: sub.sicDescription,
+            gicsSector: entry.gicsSector,
+            gicsSubIndustry: entry.gicsSubIndustry,
             exchange: sub.exchanges[0] ?? null,
             scoringRoute: route,
             updatedAt: new Date(),
