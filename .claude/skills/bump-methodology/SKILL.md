@@ -15,7 +15,7 @@ Reason: `$ARGUMENTS`
 2. Ask the owner to confirm the change. Name the rule that changed.
 3. Raise the version by one, for example `fundamentals-2` to `fundamentals-3`.
 4. Search tests and code for the old version string. Update each match.
-5. Run `pnpm vitest run` and `pnpm tsc --noEmit`.
+5. Run `pnpm verify`.
 6. Run `scripts/snapshot-fundamentals.ts` without `--write`.
 7. Compare the candidate count with the last recorded count.
 8. List companies that entered or left the candidate list.

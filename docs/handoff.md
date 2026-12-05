@@ -1,7 +1,7 @@
 # Handoff
 
 Last updated: 2026-12-05. Rewrite this file at the end of every session.
-Keep it under 60 lines. Finished items move to the changelog.
+Keep it under 60 lines. Finished items move to the changelog. Design facts live in `architecture.md`; the plan lives in `roadmap.md`.
 
 ## State
 
@@ -15,20 +15,6 @@ Keep it under 60 lines. Finished items move to the changelog.
 - The nightly price sync is not scheduled. Manual passes on 2026-12-04 and 2026-12-05 finished with no errors and 0 revisions. 494 of 495 symbols are current to 2026-12-04. AES stops at 2026-12-02 (likely delisted after an acquisition due to close that day [inferred]). [owner-reported]
 - The data-based skip rule is built. Vitest and tsc pass. A real run requested 2 and skipped 493 as current. [owner-verified] The CLI has `--force`; `--skip-hours` is removed.
 - Nothing past scoring is built. Screener, auth, SnapTrade, backtests, and AWS have not started.
-
-## What the price data is
-
-- Raw close as traded. Stored `adj_close` is stale on old rows. Never use it for old rows.
-- `review` rows never change share counts. They hold a numeric `amount` (known issue 31).
-- Raw closes drop at spin-offs and large dividends. Momentum and returns must use the `review` amounts.
-
-## What the score is
-
-- It is a fundamentals-only quality filter. Safety gates first. Then Piotroski share and sector-percentile trends, equal weight.
-- It is not a valuation. Its parameters are unvalidated. Forward-test the stored snapshots before you rely on them.
-- A past as-of date uses today's sectors and universe. Results look better than real life.
-- Re-running the same date and version overwrites that day's rows.
-- Bump `FUNDAMENTALS_METHODOLOGY_VERSION` when any rule changes.
 
 ## Next work, in order
 
@@ -46,11 +32,6 @@ Keep it under 60 lines. Finished items move to the changelog.
 3. **Session 3b: valuation scoring.** Ask `investment-expert` first (R8). Then combine with the fundamentals filter.
 4. **Decide on `no_dilution`** (known issue 33). Fix share unit scale errors first (known issue 29).
 5. **Read Tiingo's full terms** before any multi-user step.
-
-## Can start now
-
-- Auth for a single user.
-- The daily snapshot runner and the nightly price runner.
 
 ## Constraints for the nightly sync
 
@@ -72,7 +53,7 @@ Keep it under 60 lines. Finished items move to the changelog.
 
 - Read the end of the last nightly log: the `Done.` line and any `Stopping the run`, `HTTP 4` or `parse failed` lines.
 - Run `SELECT count(*) FROM price_revisions;`.
-- Run the stale list query (in `investigations/price-backfill-2026-12-03.md`), with the newest SPY bar as the date. Only AES should remain.
+- Run the stale list query (in `docs/investigation/price-backfill-2026-12-03.md`), with the newest SPY bar as the date. Only AES should remain.
 - Check whether AES is now reported as likely delisted.
 - Confirm the snapshot row count and candidate count in the database (R10).
-- Run `pnpm vitest run` and `pnpm tsc --noEmit`.
+- Run `pnpm verify`.

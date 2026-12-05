@@ -14,8 +14,8 @@ paths:
 - Bump `FUNDAMENTALS_METHODOLOGY_VERSION` when any rule, threshold, or weight changes.
 - Re-running the same date and version overwrites that day's snapshot rows.
 - Ask the owner before you change any decision in `decisions.md`.
-- Read `investigations/gate-peers.md` before you change a gate threshold.
-- Read `investigations/ranking-evolution.md` before you change ranking rules.
+- Read `docs/investigation/gate-peers.md` before you change a gate threshold.
+- Read `docs/investigation/ranking-evaluation.md` before you change ranking rules.
 
 ## Data handling
 
@@ -37,5 +37,5 @@ paths:
 ## Verification
 
 - Add a Vitest test for every rule change.
-- Run `pnpm vitest run` and `pnpm tsc --noEmit` before you finish.
+- Run `pnpm verify` before you finish.
 - Say which checks you ran. Say which checks you only reasoned about.

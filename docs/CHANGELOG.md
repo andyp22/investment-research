@@ -1,9 +1,10 @@
 # Changelog
 
-One line per finished item, newest first. Add a line when something graduates out of `CONTEXT.md` or `known-issues.md`. Git history keeps the detail. Issue numbers refer to old known-issues entries.
+One line per finished item, newest first. Add a line when something graduates out of `handoff.md` or `known-issues.md`. Git history keeps the detail. Issue numbers refer to old known-issues entries.
 
 ## 2026-12-05
 
+- Retired `CONTEXT.md`. Its goal moved to `roadmap.md`. Current state is `handoff.md` only. Standard check command is `pnpm verify`. Fixed stale paths and script names in docs and `.claude/`.
 - Built the data-based skip rule (owner approved): SPY first, skip symbols at SPY's newest bar, flag likely delistings. `--skip-hours` is removed; `--force` is new. Owner ran vitest, tsc and one real run: requested 2, skipped as current 493, likely delisted 0 (the flag lags one run).
 - Second manual price pass: 455 requested, 566 new bars, 0 revisions, no errors. A rerun of 39 symbols with `--skip-hours=0` fixed the gap. 494 of 495 symbols are current to 2026-12-04.
 - The 12 hour skip window skipped 39 symbols (OMC to REG) that the first pass fetched before the close. Replaced by the data-based rule (`decisions.md`).

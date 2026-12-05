@@ -1,6 +1,6 @@
 ---
 name: save-investigation
-description: Saves the numbers and conclusion from a script run into investigations/. Use after any exploration that supports a decision.
+description: Saves the numbers and conclusion from a script run into docs/investigation/. Use after any exploration that supports a decision.
 argument-hint: "[topic-slug]"
 ---
 
@@ -10,7 +10,7 @@ Topic: `$ARGUMENTS`
 
 ## Steps
 
-1. Create `investigations/TOPIC.md`. Use the slug as the file name.
+1. Create `docs/investigation/TOPIC.md`. Use the slug as the file name.
 2. Write the question the run answered.
 3. Write the exact command, the as-of date, and the run date.
 4. Write the key numbers in a short table.

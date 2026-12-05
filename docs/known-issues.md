@@ -1,13 +1,13 @@
 # Known issues (open only)
 
-Numbers are stable: never renumber. Closed issues are one-line stubs in `CHANGELOG.md`; their detail is in `investigations/`.
+Numbers are stable: never renumber. Closed issues are one-line stubs in `CHANGELOG.md`; their detail is in `docs/investigation/`.
 
 Format: **ID. Summary.** Impact. Status. Next action. Evidence link.
 Tags: `[verified]` checked in data or code, `[inferred]` reasoned but not checked, `[unchecked]` not looked at.
 
 ## A. Data gaps
 
-**9. No-10-K companies: XOM, HONA, VYLR have 0 stored rows.** They have only 10-Q facts and new CIKs `[inferred: new registrants or successor CIKs]`. Impact: unscorable, which is intended. Status: accepted (decision in `decisions.md`). Next: alias-CIK table only if XOM is wanted (check the predecessor CIK on EDGAR first). Evidence: `investigations/as-of-universe-report.md`.
+**9. No-10-K companies: XOM, HONA, VYLR have 0 stored rows.** They have only 10-Q facts and new CIKs `[inferred: new registrants or successor CIKs]`. Impact: unscorable, which is intended. Status: accepted (decision in `decisions.md`). Next: alias-CIK table only if XOM is wanted (check the predecessor CIK on EDGAR first). Evidence: `docs/investigation/as-of-universe-report.md`.
 
 **13. APA and LHX have no revenue under fallback.** APA 7 records (2019 to 2025), LHX 1 (newest, 2026-01-02). Cause unverified; extension tags fit APA at best. Impact: 2 of 402 industrial companies; margin and turnover tests not computable. Status: accepted. Next if it matters: dump the revenue tag facts from saved companyfacts JSON with `jq`; test adding `SegmentReportingEntityConsolidatedRevenue` last in the revenue list in `concepts.ts`, then `ingest facts LHX --force` and a report re-run.
 
@@ -29,7 +29,7 @@ Tags: `[verified]` checked in data or code, `[inferred]` reasoned but not checke
 
 **17. Mixed-entity record (VRT FY2018, SPAC predecessor).** The record is usable with revenue 4,286M and net income -314M next to total assets 697M, and every check passes. Cause `[inferred]`: income statement from the FY2020 10-K (Vertiv), balance sheet from the SPAC's own FY2018 10-K. SHARES_JUMP at FY2020 is a merger recapitalization, not a split. Likely affects other SPAC and reverse-merger companies; not measured. Candidate check NOT built: warn when the earliest and latest `firstFiled` among revenue, netIncome and totalAssets are more than about 365 days apart (VRT FY2018: 2019-03-13 vs 2021-03-01). It may also fire on tag switches whose newer tag first appears as a later comparative, so measure it across the universe in `asof-universe-report.ts` before making it a validator.
 
-**21. Derived liabilities can overstate.** Derived (assets minus equity) is within 1% of tagged for 80.0% of 2,469 records and within 5% for 92.6%; largest gaps are positive (pre-IPO redeemable preferred, noncontrolling interests `[inferred]`). Altman X4 carries a caveat when liabilities are derived. Next if needed: derive from the equity tag that includes noncontrolling interests and subtract temporary (mezzanine) equity; needs more tags and a refetch. Evidence: `investigations/as-of-universe-report.md`.
+**21. Derived liabilities can overstate.** Derived (assets minus equity) is within 1% of tagged for 80.0% of 2,469 records and within 5% for 92.6%; largest gaps are positive (pre-IPO redeemable preferred, noncontrolling interests `[inferred]`). Altman X4 carries a caveat when liabilities are derived. Next if needed: derive from the equity tag that includes noncontrolling interests and subtract temporary (mezzanine) equity; needs more tags and a refetch. Evidence: `docs/investigation/as-of-universe-report.md`.
 
 ## C. Scoring limits and biases
 
@@ -37,9 +37,9 @@ Tags: `[verified]` checked in data or code, `[inferred]` reasoned but not checke
 
 **19. Gates and Altman Z' are unvalidated.** Thresholds are the author's choices. Z' is calibrated on manufacturers. Z' is informational now (see `decisions.md`). Next: forward-test snapshots; review smoke output on companies you know.
 
-**25 (residual). Gate side effects still open.** Negative-EBIT companies with little debt (CRWD, DDOG) still fail `interest_coverage`. A non-manufacturer Z' variant was not examined (recalled from memory as dropping X5; coefficients NOT verified). Evidence: `investigations/gate-peers.md`.
+**25 (residual). Gate side effects still open.** Negative-EBIT companies with little debt (CRWD, DDOG) still fail `interest_coverage`. A non-manufacturer Z' variant was not examined (recalled from memory as dropping X5; coefficients NOT verified). Evidence: `docs/investigation/gate-peers.md`.
 
-**28. Ranking weaknesses.** Quality signals are binary (a 0.02-point decline counts like a large one; COST failed ROA and margin tests by 0.0014 and 0.0002). Weights and minimums are untested. A past as-of date uses today's sectors and universe (optimistic). Peer groups use the current GICS sector, not point-in-time, and medians depend on who is in the universe at the as-of date. The score has no valuation: it says "sound and improving", not "undervalued". Next: forward-test stored snapshots. Evidence: `investigations/ranking-evolution.md`.
+**28. Ranking weaknesses.** Quality signals are binary (a 0.02-point decline counts like a large one; COST failed ROA and margin tests by 0.0014 and 0.0002). Weights and minimums are untested. A past as-of date uses today's sectors and universe (optimistic). Peer groups use the current GICS sector, not point-in-time, and medians depend on who is in the universe at the as-of date. The score has no valuation: it says "sound and improving", not "undervalued". Next: forward-test stored snapshots. Evidence: `docs/investigation/ranking-evaluation.md`.
 
 **5. Survivorship bias.** The universe is today's S&P 500. Next if needed: rebuild history from Wikipedia's changes table.
 
@@ -51,11 +51,11 @@ Tags: `[verified]` checked in data or code, `[inferred]` reasoned but not checke
 
 ## D. Universe and loading
 
-**27 (residual). Loader leftovers.** `universe_members.added_on` is still null (the re-ingest only sets `removed_on` on conflict). The 112 financial and real-estate companies have no scoring model (only the industrial route exists). Note: the old file said both that GICS fields are stored on `companies` and that they are not; the schema and `peers-db.ts` require them, so treat them as stored `[verify with \d companies]`.
+**27 (residual). Loader leftovers.** `universe_members.added_on` is still null (the re-ingest only sets `removed_on` on conflict). The 112 financial and real-estate companies have no scoring model (only the industrial route exists). GICS sector and sub-industry are stored on `companies` `[verified in schema.ts]`.
 
 ## E. Price feed
 
-**8. Price source open items.** Open: whether the day's bar appears before 5:15 pm ET and whether every symbol has it by then (SPY had Friday's bar at 5:15 pm ET, unchanged at 6 pm and 7 pm; every other symbol fetched from about 6:35 pm ET had it), revisions over a longer interval (0 seen in 5 runs, the latest with 455 symbols and a gap of about 1 day), and Tiingo's full terms. Answered: the month is the calendar month in UTC (owner); a 200 response counts toward the cap, including an empty one; 404, 429 and 401 do not (owner-reported, unchecked at the vendor). Evidence: `investigations/price-spike.md`.
+**8. Price source open items.** Open: whether the day's bar appears before 5:15 pm ET and whether every symbol has it by then (SPY had Friday's bar at 5:15 pm ET, unchanged at 6 pm and 7 pm; every other symbol fetched from about 6:35 pm ET had it), revisions over a longer interval (0 seen in 5 runs, the latest with 455 symbols and a gap of about 1 day), and Tiingo's full terms. Answered: the month is the calendar month in UTC (owner); a 200 response counts toward the cap, including an empty one; 404, 429 and 401 do not (owner-reported, unchecked at the vendor). Evidence: `docs/investigation/price-spike.md`.
 
 **29. Unit scale errors in SEC share counts.** PCAR FY2016 has latest value 351.8 (should be 351,800,000). WSM FY2019 has 78,813 (should be 78,813,000). A later filing with a scale error overrides a correct earlier value. `SHARES_JUMP` flags both. Related to issue 17. Fix idea: ignore a later value that differs from an earlier value by exactly 1,000 or 1,000,000.
 
@@ -71,7 +71,7 @@ Tags: `[verified]` checked in data or code, `[inferred]` reasoned but not checke
 
 **35. `sharesOutstanding` is sometimes a weighted average.** The tag fallback picks a weighted average tag when the period-end tag is missing (CRWD, DD, AMCR). A weighted average lags a merger or an IPO by a year. Check `provenance.tags` before you use the value as a dilution measure.
 
-**36. Delisted symbols stay in the price queue.** AES: last bar 2026-12-02. An acquisition by a consortium led by GIP and EQT was due to close on 2026-12-02 (company announcement, reported by Finviz). Closing not confirmed `[inferred]`. The job fetches AES every night. This costs one request per night and no symbol budget. Impact: a permanent stale series. Fix built 2026-12-05, vitest and tsc pass `[owner-verified]`. A live run showed `likely delisted 0` because the flag lags one run `[owner-reported]`. Expect AES to be flagged on a later run `[inferred]`: the job flags a symbol that fetched fine but stays 5 or more days behind SPY, leaves it out of the queue, and retries it every 7 days. The flag lags the live target by one run. Run `pnpm sp500:refresh` after Wikipedia lists the removal.
+**36. Delisted symbols stay in the price queue.** AES: last bar 2026-12-02. An acquisition by a consortium led by GIP and EQT was due to close on 2026-12-02 (company announcement, reported by Finviz). Closing not confirmed `[inferred]`. The job fetches AES every night. This costs one request per night and no symbol budget. Impact: a permanent stale series. Fix built 2026-12-05, vitest and tsc pass `[owner-verified]`. A live run showed `likely delisted 0` because the flag lags one run `[owner-reported]`. Expect AES to be flagged on a later run `[inferred]`: the job flags a symbol that fetched fine but stays 5 or more days behind SPY, leaves it out of the queue, and retries it every 7 days. The flag lags the live target by one run. Run `pnpm refresh:sp500` after Wikipedia lists the removal.
 
 ## Closed (stubs; see `CHANGELOG.md`)
 

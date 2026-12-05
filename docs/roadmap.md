@@ -1,6 +1,17 @@
 # Roadmap
 
-Plan for upcoming work. Attach this file when planning or starting a session. Status of finished work lives in `CONTEXT.md` and `CHANGELOG.md`.
+Plan for upcoming work. Read this file when planning or starting a session. Current state lives in `handoff.md`. Finished work lives in `CHANGELOG.md`.
+
+## Goal and design
+
+A personal web app that finds undervalued US companies likely to increase in value, then helps decide when to buy and sell.
+The holding period is short ("sell as soon as possible"). That conflicts with slow value theses (risk R8), so the design is:
+
+1. **Candidate list (weekly):** safety gates, then valuation (margin of safety, reverse DCF), quality, improving fundamentals.
+2. **Entry trigger (daily):** flag candidates only when price action turns favourable (trend, relative strength vs SPY, volume). Earnings dates are a risk flag.
+3. **Exit rules set at entry:** profit target, stop loss, time stop. Alerts come from the Fidelity holdings sync.
+
+This is a research tool, not advice. Benchmark everything against SPY. Free data makes backtests optimistic (survivorship and look-ahead bias), so log picks daily and forward-test. Short holds are taxed as short-term gains in a taxable account (risk R13).
 
 ## Suggested sessions (one chat each)
 
@@ -33,7 +44,7 @@ Plan for upcoming work. Attach this file when planning or starting a session. St
 
 ## Session 2 requirements
 
-**DONE.** See `architecture.md` and `investigations/price-spike.md`. Open: nightly schedule, revision monitoring over several nights, Tiingo's full terms (read them before any multi-user upgrade).
+**DONE.** See `architecture.md` and `docs/investigation/price-spike.md`. Open: nightly schedule, revision monitoring over several nights, Tiingo's full terms (read them before any multi-user upgrade).
 
 ## Upgrades after the Minimum Viable Product
 

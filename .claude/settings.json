@@ -14,7 +14,9 @@
       "Bash(git diff*)",
       "Bash(git log*)",
       "Bash(git add *)",
-      "Bash(wc *)"
+      "Bash(wc *)",
+      "Bash(pnpm verify)",
+      "Bash(pnpm test*)"
     ],
     "ask": [
       "Bash(* --write*)",

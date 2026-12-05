@@ -15,7 +15,7 @@ You write Vitest tests. You edit test files only.
 2. Read one existing test file in the same folder. Copy its style.
 3. Reuse helpers such as `makeRecord`, `dRow`, `iRow`, and `company`.
 4. Put the test next to the source as `NAME.test.ts`.
-5. Run `pnpm vitest run PATH` and `pnpm tsc --noEmit`.
+5. Run `pnpm test PATH`, then `pnpm verify`.
 
 ## Coverage
 

@@ -16,7 +16,7 @@ It is a research tool, not financial advice. Benchmark everything against SPY.
 
 ## Commands
 
-- Test: `pnpm vitest run`
+- Check (tests + typecheck): `pnpm verify`. One test file: `pnpm test PATH`
 - Typecheck: `pnpm tsc --noEmit`
 - Script: `pnpm tsx --env-file=.env.local scripts/NAME.ts`
 - Ingest: `pnpm run ingest universe` or `pnpm run ingest facts TICKER` (no `--` before args)
@@ -78,7 +78,7 @@ Full list and reasons: `docs/decisions.md`. Ask the owner before you change any 
 - `/end-of-session`: run when work stops.
 - `/add-xbrl-tag`: add or reorder an XBRL tag.
 - `/bump-methodology`: change the methodology version.
-- `/save-investigation`: save results to `investigations/`.
+- `/save-investigation`: save results to `docs/investigation/`.
 
 ## Docs: read when needed
 
@@ -86,7 +86,7 @@ Full list and reasons: `docs/decisions.md`. Ask the owner before you change any 
 - Plan and session requirements: `docs/roadmap.md`
 - Open problems: `docs/known-issues.md`
 - Finished work: `docs/CHANGELOG.md`
-- Evidence behind decisions: `investigations/`. Open one only to check numbers.
+- Evidence behind decisions: `docs/investigation/`. Open one only to check numbers.
 - Path rules load by themselves from `.claude/rules/`.
 
 ## Doc upkeep
@@ -95,4 +95,4 @@ Full list and reasons: `docs/decisions.md`. Ask the owner before you change any 
 - When work is done and verified, it leaves the handoff and known issues. It becomes one CHANGELOG line.
 - Never renumber known issues.
 - Never edit history.
-- Put long output in `investigations/`. Link the conclusion.
+- Put long output in `docs/investigation/`. Link the conclusion.

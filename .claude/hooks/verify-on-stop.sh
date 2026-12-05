@@ -13,15 +13,9 @@ if [ "$changed_count" -eq 0 ]; then
   exit 0
 fi
 
-if ! typecheck_output=$(pnpm tsc --noEmit 2>&1); then
-  echo "Typecheck failed. Fix these errors:" >&2
-  echo "$typecheck_output" | head -40 >&2
-  exit 2
-fi
-
-if ! test_output=$(pnpm vitest run 2>&1); then
-  echo "Tests failed. Fix these failures:" >&2
-  echo "$test_output" | tail -40 >&2
+if ! verify_output=$(pnpm verify 2>&1); then
+  echo "Typecheck or tests failed. Fix these errors:" >&2
+  echo "$verify_output" | head -40 >&2
   exit 2
 fi
 
