@@ -31,8 +31,10 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
-.env*
+# --- Secrets and local environment ---
+.env
+.env.*
+!.env.example
 
 # vercel
 .vercel
@@ -41,5 +43,29 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# generated
+# --- Logs ---
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# --- Spike snapshots (one CSV per ticker, rebuilt from the vendor) ---
 data/price-spike/
+data/price-sync-*.log
+
+# --- Database backups. These can hold positions and other personal data. ---
+*.dump
+investment-*-snapshots.sql.gz
+investment-*-manifest.txt
+investment-backups/
+
+# --- Claude Code: personal files only ---
+.claude/settings.local.json
+CLAUDE.local.md
+
+# --- Editor and system files ---
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+desktop.ini

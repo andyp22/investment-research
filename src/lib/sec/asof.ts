@@ -36,9 +36,17 @@ export interface AsOfOptions {
   tagPolicy?: "strict" | "fallback";
   /**
    * Hook to put share counts on a common basis (split adjustment). Default: no-op.
-   * Session 2 plugs `corporate_actions` in here. Called with the value as reported.
+   * Called with the value as reported and the filing date of the filing it came from.
+   * See share-adjust.ts for why the filing date matters.
    */
-  adjustShares?: (periodEnd: string, value: number, asOf: string) => number;
+  adjustShares?: (
+    periodEnd: string,
+    value: number,
+    asOf: string,
+    filedDate: string,
+    /** The earliest filing's date and value for this period. Detects restatement. */
+    firstReported?: { filedDate: string; value: number },
+  ) => number;
 }
 
 interface Hit {
@@ -48,6 +56,8 @@ interface Hit {
   filed: string;
   firstFiled: string;
   accn: string;
+  /** The value from the earliest filing for this period. */
+  firstVal: number;
 }
 
 /** Rows visible on the as-of date, indexed by (tag, unit) then period end. */
@@ -70,6 +80,7 @@ class AsOfStore {
         filed: r.filedDate,
         firstFiled: r.filedDate,
         accn: r.accn,
+        firstVal: r.value,
       };
       const prev = idx.get(r.periodEnd);
       if (!prev) {
@@ -80,11 +91,14 @@ class AsOfStore {
       const isNewer =
         r.filedDate > prev.filed ||
         (r.filedDate === prev.filed && r.accn > prev.accn);
-      const firstFiled =
-        r.filedDate < prev.firstFiled ? r.filedDate : prev.firstFiled;
+      const isEarliest = r.filedDate < prev.firstFiled;
+      const firstFiled = isEarliest ? r.filedDate : prev.firstFiled;
+      const firstVal = isEarliest ? r.value : prev.firstVal;
       idx.set(
         r.periodEnd,
-        isNewer ? { ...hit, firstFiled } : { ...prev, firstFiled },
+        isNewer
+          ? { ...hit, firstFiled, firstVal }
+          : { ...prev, firstFiled, firstVal },
       );
     }
   }
@@ -295,7 +309,10 @@ function buildRecord(
     if (hit) {
       let val = hit.val;
       if (field === "sharesOutstanding" && options.adjustShares) {
-        val = options.adjustShares(end, val, options.asOf);
+        val = options.adjustShares(end, val, options.asOf, hit.filed, {
+          filedDate: hit.firstFiled,
+          value: hit.firstVal,
+        });
       }
       rec[field] = val;
       rec.provenance[field] = provenanceFrom([hit], false);

@@ -1,0 +1,88 @@
+#!/bin/bash
+# Backs up the investment database to a folder outside the Docker volume.
+#
+# Usage: pnpm run db:backup
+#
+# Optional environment variables:
+#   BACKUP_DIR        Backup folder. Default: $HOME/investment-backups
+#   POSTGRES_SERVICE  Docker compose service name. Default: db
+#   DATABASE_USER     Default: app
+#   DATABASE_NAME     Default: investment
+#   KEEP_DAYS         Days to keep daily backups. Default: 14
+#
+# Backups made on the 1st of a month are kept forever.
+set -euo pipefail
+
+script_directory="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$script_directory/.."
+
+backup_directory="${BACKUP_DIR:-$HOME/investment-backups}"
+postgres_service="${POSTGRES_SERVICE:-db}"
+database_user="${DATABASE_USER:-app}"
+database_name="${DATABASE_NAME:-investment}"
+keep_days="${KEEP_DAYS:-14}"
+timestamp="$(date +%Y%m%d-%H%M%S)"
+
+dump_path="$backup_directory/investment-$timestamp.dump"
+snapshots_path="$backup_directory/investment-$timestamp-snapshots.sql.gz"
+manifest_path="$backup_directory/investment-$timestamp-manifest.txt"
+
+run_in_database() {
+  docker compose exec -T "$postgres_service" "$@"
+}
+
+fail() {
+  echo "ERROR: $*" >&2
+  exit 1
+}
+
+if ! run_in_database pg_isready -U "$database_user" -d "$database_name" >/dev/null 2>&1; then
+  fail "Database is not ready. Run 'docker compose ps' and check POSTGRES_SERVICE."
+fi
+
+mkdir -p "$backup_directory"
+
+# 1. Full dump. Write to a temporary name so a failed run leaves no false backup.
+echo "Dumping $database_name ..."
+run_in_database pg_dump -U "$database_user" -d "$database_name" \
+  --format=custom --compress=6 > "$dump_path.partial"
+
+if [ ! -s "$dump_path.partial" ]; then
+  rm -f "$dump_path.partial"
+  fail "Dump file is empty."
+fi
+
+# 2. Check that the dump is readable.
+if ! run_in_database pg_restore --list < "$dump_path.partial" > /dev/null; then
+  rm -f "$dump_path.partial"
+  fail "Dump file failed the readability check."
+fi
+mv "$dump_path.partial" "$dump_path"
+
+# 3. Small readable copy of data that nothing can rebuild.
+run_in_database pg_dump -U "$database_user" -d "$database_name" \
+  --data-only --inserts \
+  --table=analysis_snapshots --table=positions \
+  | gzip > "$snapshots_path.partial"
+mv "$snapshots_path.partial" "$snapshots_path"
+
+# 4. Manifest: row counts and checksum, to compare after a restore.
+{
+  echo "Backup time: $timestamp"
+  echo "Database: $database_name"
+  for table_name in companies universe_members sec_facts sec_fetch_state \
+    price_daily corporate_actions analysis_snapshots positions; do
+    row_count="$(run_in_database psql -U "$database_user" -d "$database_name" \
+      -tAc "select count(*) from $table_name" | tr -d '\r')"
+    echo "$table_name: $row_count"
+  done
+  sha256sum "$dump_path"
+} > "$manifest_path"
+
+# 5. Retention. Delete old daily files. Keep every backup made on the 1st.
+find "$backup_directory" -maxdepth 1 -type f -name 'investment-*' \
+  -mtime "+$keep_days" ! -name 'investment-??????01-*' -delete
+
+dump_size="$(du -h "$dump_path" | cut -f1)"
+echo "Backup complete: $dump_path ($dump_size)"
+echo "Manifest: $manifest_path"

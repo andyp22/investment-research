@@ -1,13 +1,13 @@
 # Known issues (open only)
 
-Numbers are stable: never renumber. Closed issues are one-line stubs in `changelog.md`; their detail is in `investigations/`.
+Numbers are stable: never renumber. Closed issues are one-line stubs in `CHANGELOG.md`; their detail is in `investigations/`.
 
 Format: **ID. Summary.** Impact. Status. Next action. Evidence link.
 Tags: `[verified]` checked in data or code, `[inferred]` reasoned but not checked, `[unchecked]` not looked at.
 
 ## A. Data gaps
 
-**9. No-10-K companies: XOM, HONA, VYLR have 0 stored rows.** They have only 10-Q facts and new CIKs `[inferred: new registrants or successor CIKs]`. Impact: unscorable, which is intended. Status: accepted (decision in `decisions.md`). Next: alias-CIK table only if XOM is wanted (check the predecessor CIK on EDGAR first). Evidence: `investigations/as-of-universe-report-1c.md`.
+**9. No-10-K companies: XOM, HONA, VYLR have 0 stored rows.** They have only 10-Q facts and new CIKs `[inferred: new registrants or successor CIKs]`. Impact: unscorable, which is intended. Status: accepted (decision in `decisions.md`). Next: alias-CIK table only if XOM is wanted (check the predecessor CIK on EDGAR first). Evidence: `investigations/as-of-universe-report.md`.
 
 **13. APA and LHX have no revenue under fallback.** APA 7 records (2019 to 2025), LHX 1 (newest, 2026-01-02). Cause unverified; extension tags fit APA at best. Impact: 2 of 402 industrial companies; margin and turnover tests not computable. Status: accepted. Next if it matters: dump the revenue tag facts from saved companyfacts JSON with `jq`; test adding `SegmentReportingEntityConsolidatedRevenue` last in the revenue list in `concepts.ts`, then `ingest facts LHX --force` and a report re-run.
 
@@ -33,7 +33,7 @@ Tags: `[verified]` checked in data or code, `[inferred]` reasoned but not checke
 
 ## C. Scoring limits and biases
 
-**1. Share-split distortion.** Older years are not restated (Apple FY2019 shows 17,773M vs FY2018 4,755M after the 2020 4-for-1 split). SHARES_JUMP warns; `adjustShares` in `asof.ts` is a no-op until `corporate_actions` exists. Impact: Piotroski `no_dilution` is always not_computable; do not feed `sharesOutstanding` to scorers. Blocked by session 2. Next: plug `corporate_actions` into `adjustShares`.
+**1. Share-split distortion (adjuster built, not used by scoring).** `getRecordsAsOfSplitAdjusted` puts share counts on a common basis from `corporate_actions`. It detects restatement by comparing the latest and first reported values. Verified on AAPL and HWM, audited on 114 companies (see 32). Impact: Piotroski `no_dilution` is still always not_computable, and no scorer may use `sharesOutstanding` yet. Status: open until the conditions in 33 are met. Next: decide on `no_dilution` (33).
 
 **19. Gates and Altman Z' are unvalidated.** Thresholds are the author's choices. Z' is calibrated on manufacturers. Z' is informational now (see `decisions.md`). Next: forward-test snapshots; review smoke output on companies you know.
 
@@ -55,10 +55,24 @@ Tags: `[verified]` checked in data or code, `[inferred]` reasoned but not checke
 
 ## E. Price feed
 
-**8. Price source open items (moved to session 2).** Revision monitoring, bar timing, terms review, and how the monthly symbol cap is counted (calendar or rolling; whether failed lookups count). Evidence: `investigations/price-spike.md`.
+**8. Price source open items.** Open: whether the day's bar appears before 5:15 pm ET and whether every symbol has it by then (SPY had Friday's bar at 5:15 pm ET, unchanged at 6 pm and 7 pm; every other symbol fetched from about 6:35 pm ET had it), revisions over a longer interval (0 seen in 5 runs, the latest with 455 symbols and a gap of about 1 day), and Tiingo's full terms. Answered: the month is the calendar month in UTC (owner); a 200 response counts toward the cap, including an empty one; 404, 429 and 401 do not (owner-reported, unchecked at the vendor). Evidence: `investigations/price-spike.md`.
 
-**18. Tiingo books some share distributions as cash dividends.** GOOGL 2014-04-03: $567.97 dividend with splitFactor 1; adjClose is right, raw `divCash` and `splitFactor` are not. Only one case in 13 tickers; the full backfill will show how many. Handled by the ingest rules in `roadmap.md` (session 2).
+**29. Unit scale errors in SEC share counts.** PCAR FY2016 has latest value 351.8 (should be 351,800,000). WSM FY2019 has 78,813 (should be 78,813,000). A later filing with a scale error overrides a correct earlier value. `SHARES_JUMP` flags both. Related to issue 17. Fix idea: ignore a later value that differs from an earlier value by exactly 1,000 or 1,000,000.
+
+**30. CRWD share series mixes tags.** FY2019 comes from `CommonStockSharesOutstanding` (47.4 million, before the IPO conversion of preferred shares). Later years come from weighted average shares (148 million for FY2020). `CommonStockSharesOutstanding` for 2020-01-31 has the value 0. See also 35.
+
+**31. Raw prices and spin-offs.** Raw closes drop at spin-offs and large dividends with no real loss. 64 `review` rows hold the numeric factor or dividend in `amount`. Momentum (session 4) and forward-test returns (session 8) must use them.
+
+**32. The share audit cannot see every error.** `SHARES_JUMP` fires at 2x. `shares-audit.ts --threshold=1.4` (2026-12-03): 58 raw series with a step, 47 fixed, 11 remain. 5 match mergers (CNC, GPN, OKE, TMUS, WAB). 3 are source data issues (PCAR, WSM, CRWD). 3 look like weighted average effects or share structure (AMCR, DD, CVNA). CVNA is unexplained. No evidence of a rule failure. The merger matches are `[inferred]` from memory. A wrong adjustment whose size matches a real step stays invisible.
+
+**33. Turning on `no_dilution` needs five things:** a guard (not computable when `SHARES_JUMP` remains on either record), both records from the same tag, a period-end count tag only (not a weighted average), a `FUNDAMENTALS_METHODOLOGY_VERSION` bump, and owner approval.
+
+**34. Unchecked vendor facts.** Tiingo's counting rules for the 500 symbol cap (owner-reported). Whether the vendor month is UTC (owner-confirmed, not seen in Tiingo's docs). Whether today's bar can appear before the close. Revisions over a longer interval (0 seen so far). Tiingo's full terms of service (not read).
+
+**35. `sharesOutstanding` is sometimes a weighted average.** The tag fallback picks a weighted average tag when the period-end tag is missing (CRWD, DD, AMCR). A weighted average lags a merger or an IPO by a year. Check `provenance.tags` before you use the value as a dilution measure.
+
+**36. Delisted symbols stay in the price queue.** AES: last bar 2026-12-02. An acquisition by a consortium led by GIP and EQT was due to close on 2026-12-02 (company announcement, reported by Finviz). Closing not confirmed `[inferred]`. The job fetches AES every night. This costs one request per night and no symbol budget. Impact: a permanent stale series. Fix built 2026-12-05, vitest and tsc pass `[owner-verified]`. A live run showed `likely delisted 0` because the flag lags one run `[owner-reported]`. Expect AES to be flagged on a later run `[inferred]`: the job flags a symbol that fetched fine but stays 5 or more days behind SPY, leaves it out of the queue, and retries it every 7 days. The flag lags the live target by one run. Run `pnpm sp500:refresh` after Wikipedia lists the removal.
 
 ## Closed (stubs; see `CHANGELOG.md`)
 
-2, 6, 7, 12, 20, 22 (cross-check), 23, 25 (decisions), 27 (CSV header fix).
+2, 6, 7, 12, 18 (large dividends are `review` rows, 2026-12-03), 20, 22 (cross-check), 23, 25 (decisions), 27 (CSV header fix).

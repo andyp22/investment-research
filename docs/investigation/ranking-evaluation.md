@@ -49,4 +49,4 @@ When total debt is untagged, `debt_to_assets` passes on the bound total liabilit
 
 4: 287 / 228; 3: 84 / 73; 2: 9 / 7; 1: 0 / 0; 0: 2 / 0. Candidates with exactly 2: APA, DHI, LEN, LHX, NVR, PCAR, TXT. LHX ranked 22 on two percentiles (63 and 76; revenue and margin not computable, issue 13). DHI and PCAR ranked 302 and 308 on two.
 
-**Decision (owner, 2026-12-01):** raise `minImprovementComputable` from 2 to 3. This removes those 7 (2.3% of 308), leaving an expected 301 candidates. Changed in `ranking.ts` and its tests. A dry run to confirm 301 had not been reported at the time of writing.
+**Decision (owner, 2026-12-01):** raise `minImprovementComputable` from 2 to 3. This removes those 7 (2.3% of 308), leaving an expected 301 candidates. Changed in `ranking.ts` and its tests. The first stored write (2026-12-02) holds 301 candidates `[owner-reported]`.

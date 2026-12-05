@@ -27,6 +27,10 @@ scripts/                     (run with: pnpm tsx --env-file=.env.local scripts/N
   price-universe.ts          prints which companies get prices under the selection rules; read-only
   price-spike.ts             Tiingo spike runner (13 tickers); saves snapshots, compares reruns
   price-spike-checks.ts      pure spike checks; price-spike-checks.test.ts has 20 tests
+  price-sync.ts              Tiingo sync CLI; dry run unless --run; --only=A,B  --max=N  --backfill (needs --only)  --force
+  split-smoke.ts             raw vs split-adjusted share counts per ticker; --split=DATE:NUM:DEN overrides the DB
+  distribution-check.ts      compares SEC share counts across old share_distribution events (evidence tool)
+  shares-audit.ts            share steps before and after adjustment for every company with splits; --threshold=1.4
 
 src/lib/db/
   index.ts                   shared pg Pool + Drizzle client (exports db, pool, schema); needs DATABASE_URL at import; scripts must call pool.end()
@@ -38,6 +42,18 @@ src/lib/ingest/
   universe.ts                upsert companies and universe_members; re-runnable; marks removed members
   facts.ts                   fetch and store sec_facts; skip if fetched within max-age
   price-universe.ts          selectPriceUniverse(candidates, options): pure; 10 tests in price-universe.test.ts
+  split-fraction.ts          toSplitFraction: factor to clean fraction, relative tolerance 1e-4
+  corporate-actions.ts       classifyCorporateActions (split | dividend | review), findUnexplainedMoves
+  tiingo-csv.ts              parseTiingoDailyCsv: columns by header name; a bad required value throws
+  tiingo-client.ts           one request, one ticker; never throws on HTTP errors (status 0 = network failure)
+  request-throttle.ts        msUntilNextRequest: rolling hour and day windows over a durable request log
+  symbol-budget.ts           classifyFetchOutcome, calendar-month (UTC) symbol budget, canFetchSymbol
+  price-sync.ts              planFetchWindow (14-day overlap), planPriceSync (new bars, revisions, actions, unexplained moves)
+  price-queue.ts             buildFetchQueue (SPY, empty series, stalest first; flags likely delistings), isCurrent (target-date skip rule, see decisions.md), runStopReason
+  price-store.ts             all DB reads and writes for prices (not unit tested)
+  price-universe-db.ts       builds selectPriceUniverse candidates from the DB
+  price-job.ts               runPriceJob: select, queue, throttle, fetch, plan, save, log
+  *.test.ts                  corporate-actions, price-sync, price-queue, throttle-and-budget
 
 src/lib/sec/
   client.ts                  SecClient: User-Agent, 150 ms throttle, retries; ticker map, companyfacts, submissions
@@ -45,14 +61,15 @@ src/lib/sec/
   annual.ts                  isAnnualFact(): 10-K only, 350 to 380 day durations, instants have no start
   concepts.ts                XBRL tag priority lists per field; debt and cost tags
   rows.ts                    factsToRows(): keep tracked annual tags, EVERY filing's version
-  asof.ts                    buildRecords(rows, {asOf, numYears, tagPolicy, adjustShares}); latestFirstFiled()
-  asof-db.ts                 loadFactRows, getRecordsAsOf: the only DB reader
+  asof.ts                    buildRecords(rows, {asOf, numYears, tagPolicy, adjustShares}); latestFirstFiled(); the `adjustShares` hook gets (periodEnd, value, asOf, filedDate, firstReported)
+  asof-db.ts                 loadFactRows, getRecordsAsOf, loadSplits, getRecordsAsOfSplitAdjusted (opt-in; scoring does not use it yet): the only DB reader of sec_facts
   validate.ts                validateRecord (single record) and validateSeries (gaps, jumps, stale)
   scorability.ts             assessScorability(records): ok | no_records | newest_unusable | stale_data
   finratios.ts               toFinRatiosSeries(records)
   fixtures.ts                synthetic CompanyFacts builders (dur, inst, usd, shares, makeFacts, appleLikeFacts)
   index.ts                   barrel; asof-db.ts is deliberately NOT re-exported (importing it needs DATABASE_URL)
   *.test.ts                  asof, rows, scorability, validate
+  share-adjust.ts            buildShareAdjuster(splits): restatement-aware adjustShares hook; share-adjust.test.ts
 
 src/lib/scoring/             unit tests and tsc clean (owner-reported 2026-11-28)
   types.ts                   ScoreSignal (name, status pass|fail|not_computable, value, rule, reason, fieldsUsed, caveats)
@@ -78,7 +95,7 @@ Reasons and evidence are in `decisions.md` and `investigations/gate-peers.md`.
 - **Eligibility:** industrial route only; zero records, an unusable newest record, or STALE_SERIES means not scored (reasons NOT_INDUSTRIAL, NO_RECORDS, NEWEST_RECORD_UNUSABLE, STALE_DATA).
 - **Five safety gates:** `positive_equity_or_profitable`; `interest_coverage` (pass at 3 or above; below 3 fails only if also below 0.5 x sector median; not_computable without a benchmark); `debt_to_assets` (at most 0.6; bounded by total liabilities / total assets when debt is untagged, never fails on the bound); `current_ratio_vs_peers` (at least 0.5 x sector median); `operating_cash_flow_positive`.
 - **Informational:** Altman Z' (published coefficients 0.717, 0.847, 3.107, 0.420, 0.998; distress below 1.23, safe above 2.9). Never counted in `failedGates` or `uncheckedGates`.
-- **Piotroski:** own implementation. ROA uses same-year assets; leverage uses total debt / assets (strictly lower passes); `no_dilution` is always not_computable until shares are split-adjusted; year-over-year tests need a prior record 330 to 400 days earlier.
+- **Piotroski:** own implementation. ROA uses same-year assets; leverage uses total debt / assets (strictly lower passes); `no_dilution` stays not_computable until the conditions in known issue 33 are met; year-over-year tests need a prior record 330 to 400 days earlier.
 - **Peer groups:** GICS sector, current classification (not point-in-time); each metric needs 5+ computable companies in the sector, else the benchmark is null.
 - **Candidate:** scored, no failed gate, at most 2 unchecked gates, a leverage gate checked, both ranking components computable.
 - **Ranking:** quality = share of computable Piotroski tests passed x 100 (binary); improvement = mean sector percentile of the computable 3-year trend values (leverage inverted). Ties share a rank; `compareForDisplay` orders ties for display only.
@@ -88,7 +105,14 @@ Reasons and evidence are in `decisions.md` and `investigations/gate-peers.md`.
 - `companies`: keyed by CIK; ticker, SIC, `scoring_route`, `gics_sector`, `gics_sub_industry`. `universe_members`: universe, added and removed dates.
 - `sec_facts`: one row per (company, XBRL tag, period end, FILING accession) with `filed_date`. Versioned so "what was known on date X" is `filed_date <= X`, latest filing per tag and period. Derived fields (gross profit, total debt, total liabilities) are computed at read time, never stored.
 - `sec_fetch_state`: last fetch per company.
-- `price_daily` (raw close plus adj_close) and `corporate_actions` (splits, dividends): defined but unused. Schema changes, including a `price_fetch_state` table that counts every symbol fetched in the calendar month, belong to session 2.
+- `price_daily`: raw close and adjClose as given by Tiingo. SPY is stored as a company with route `excluded`, outside `universe_members`.
+- `corporate_actions`: kind is `split` (vendor splits with a clean fraction), `dividend`, or `review`. A `review` row carries its number in `amount` and its reason in `note`.
+  - `UNRECOGNISED_SPLIT_FACTOR`: amount is the vendor factor, a price factor (mostly spin-offs). Share counts do not change.
+  - `LARGE_DIVIDEND`: amount is cash per share. A special dividend or a spin-off booked as cash.
+- `price_fetch_state`: one row per symbol per UTC month. `counts_toward_cap` turns true once and stays true.
+- `price_request_log`: every request that reached Tiingo. The throttle reads it.
+- `price_bar_first_seen`: when each bar first appeared. A backfill does not fill it.
+- `price_revisions`: a stored raw close that a later pull changed.
 - `analysis_snapshots`: dated scores, `methodology_version`, `detail` jsonb with the full inputs and outputs for audit.
 - `positions`: entry, target, stop, time stop, source manual or snaptrade.
 
@@ -104,7 +128,13 @@ Reasons and evidence are in `decisions.md` and `investigations/gate-peers.md`.
 - Dates are `YYYY-MM-DD` strings. No top-level await in scripts (CJS output).
 - Scorers must tolerate null revenue (margins, asset turnover, Piotroski turnover test).
 - Until issue 17 is handled, scorers should not trust a record whose income-statement and balance-sheet fields have very different scales.
-- Do not feed `sharesOutstanding` to scorers until it is split-adjusted (issue 1).
+- Do not feed `sharesOutstanding` to scorers until the conditions in issue 33 are met (issue 1).
+- Stored `adj_close` goes stale on old rows after a later split or dividend. Compute adjustments from the raw close and `corporate_actions`.
+- Never apply `review` rows to share counts.
+- A filing date does not tell you whether a share count was restated. HWM repeated old counts in later filings after a reverse split. Compare the latest value with the first reported value.
+- Raw closes drop at spin-offs and large dividends. Momentum and returns need the `review` amounts.
+- The first bar of an incremental price window has no prior bar. Drop its actions. They are already stored.
+- A reverse split can fall on the same day as a spin-off or merger. Keep the vendor ratio for share counts. The raw price ratio will differ.
 
 ## fin-ratios (github.com/piyushgupta344/fin-ratios)
 

@@ -5,7 +5,9 @@
   "scripts": {
     "build": "next build",
     "check:price-spike": "pnpm tsx --env-file=.env.local scripts/price-spike.ts",
+    "db:backup": "bash scripts/backup-db.sh",
     "db:push": "drizzle-kit push",
+    "db:reset": "bash scripts/backup-db.sh && docker compose down -v && docker compose up -d && pnpm run db:push",
     "dev": "next dev",
     "docker:db": "docker compose up -d",
     "docker:init": "pnpm docker:db && docker compose ps && pnpm db:push && pnpm ingest universe && pnpm ingest facts --all",
@@ -17,7 +19,8 @@
     "report:asof": "pnpm tsx --env-file=.env.local scripts/asof-universe-report.ts --json=data/asof-report.json",
     "smoke": "npx tsx scripts/smoke.ts",
     "start": "next start",
-    "test": "vitest",
+    "test": "vitest run --no-isolate",
+    "test:watch": "vitest --no-isolate",
     "verify": "pnpm test && pnpm tsc --noEmit"
   },
   "dependencies": {

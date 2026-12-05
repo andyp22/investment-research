@@ -16,9 +16,10 @@ This project loads the S&P 500 company list in two steps:
 ```
 DATABASE_URL=postgresql://your_user:your_password@localhost:5432/your_db
 SEC_USER_AGENT="Your Name you@example.com"
+TIINGO_API_KEY=your_tiingo_key
 ```
 
-`SEC_USER_AGENT` is required by `ingest.ts` for requests to the SEC. URL-encode any special characters in the database password (for example, `@` becomes `%40`), and keep `.env.local` out of version control.
+`SEC_USER_AGENT` is required by `ingest.ts` for requests to the SEC. URL-encode any special characters in the database password (for example, `@` becomes `%40`), and keep `.env.local` out of version control. `TIINGO_API_KEY` is required by `scripts/price-sync.ts` (Step 4).
 
 Install the one extra dependency the fetch script needs:
 
@@ -82,12 +83,24 @@ pnpm ingest facts --all --max-age-days=30 --force # custom cutoff, or refresh ev
 
 Run the universe step first. Tickers that aren't in the `companies` table are skipped with a message.
 
+## Step 4: Fetch prices (Tiingo)
+
+Run the SEC facts step first. The price job picks its symbols from the facts.
+
+```bash
+pnpm tsx --env-file=.env.local scripts/price-sync.ts                        # dry run: prints the plan, sends nothing
+pnpm tsx --env-file=.env.local scripts/price-sync.ts --run --only=SPY,AAPL   # a small first test
+pnpm tsx --env-file=.env.local scripts/price-sync.ts --run                   # full pass
+```
+
+A full pass takes about 10.3 hours (48 requests per hour). Start it late in the evening, Eastern time. It is safe to stop and start again: the job fetches SPY first and skips symbols that already have SPY's newest bar. A symbol that fetched fine but stays 5 or more days behind SPY is reported as a likely delisting and is retried weekly. Do not start it in the first 3 hours of a UTC month. The free plan allows 500 symbols per calendar month. Other options: `--max=N`, `--force` (fetch current symbols too), `--backfill` (needs `--only`), `--universe=sp500`. The header of `scripts/price-sync.ts` lists them all.
+
 ## Refreshing everything
 
 To re-download the list and reload the universe and all facts in one command:
 
 ```bash
-pnpm refresh:sp500
+pnpm sp500:refresh
 ```
 
 Then run the facts step as needed.
@@ -119,7 +132,7 @@ If you run these from the VS Code terminal in WSL, `localhost` in `DATABASE_URL`
 | `Cannot find module 'cheerio'`        | Run `pnpm add -D cheerio`.                                                                          |
 | `HTTP 403` when fetching              | Wikipedia blocked the default user agent. Keep the custom `User-Agent` header in `fetch-sp500.ts`.  |
 | `Table is missing expected columns`   | Wikipedia changed the table layout. Compare the columns in the error with the expected list above.  |
-| `ENOENT ... sp500_companies.csv`      | Run `pnpm fetch:sp500` first, or pass the correct path to `ingest -- universe`.                     |
+| `ENOENT ... sp500_companies.csv`      | Run `pnpm fetch:sp500` first, or pass the correct path to `ingest universe`.                        |
 | `Set SEC_USER_AGENT`                  | Add `SEC_USER_AGENT="Your Name you@example.com"` to `.env.local`.                                   |
 | `ECONNREFUSED` / `connection refused` | PostgreSQL isn't running, or the host/port is wrong. In WSL, see [Running in WSL](#running-in-wsl). |
 | `no pg_hba.conf entry`                | The server isn't configured to allow your host or user. Update `pg_hba.conf` and reload.            |

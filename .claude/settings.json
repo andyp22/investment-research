@@ -1,0 +1,70 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pnpm vitest *)",
+      "Bash(pnpm tsc *)",
+      "Bash(pnpm tsx --env-file=.env.local scripts/asof-smoke.ts *)",
+      "Bash(pnpm tsx --env-file=.env.local scripts/asof-universe-report.ts *)",
+      "Bash(pnpm tsx --env-file=.env.local scripts/score-smoke.ts *)",
+      "Bash(pnpm tsx --env-file=.env.local scripts/gate-peers.ts *)",
+      "Bash(pnpm tsx --env-file=.env.local scripts/price-universe.ts *)",
+      "Bash(pnpm tsx --env-file=.env.local scripts/snapshot-fundamentals.ts *)",
+      "Bash(pnpm tsx --env-file=.env.local scripts/sec-inspect.ts *)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git add *)",
+      "Bash(wc *)"
+    ],
+    "ask": [
+      "Bash(* --write*)",
+      "Bash(* --force*)",
+      "Bash(pnpm run ingest *)",
+      "Bash(pnpm run db:push*)",
+      "Bash(pnpm tsx --env-file=.env.local scripts/price-spike.ts*)",
+      "Bash(docker compose *)",
+      "Bash(psql *)",
+      "Edit(./docs/decisions.md)",
+      "Edit(./src/lib/db/schema.ts)"
+    ],
+    "deny": [
+      "Read(./.env*)",
+      "Edit(./.env*)",
+      "Edit(./patches/**)",
+      "Edit(./data/price-spike/**)",
+      "Bash(rm -rf *)",
+      "Bash(git commit *)",
+      "Bash(git push *)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git reset --hard*)",
+      "Bash(curl *)",
+      "Bash(wget *)",
+      "Bash(rm *)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/block-short-names.mjs\""
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR/.claude/hooks/verify-on-stop.sh\"",
+            "timeout": 300
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -2,10 +2,37 @@
 
 One line per finished item, newest first. Add a line when something graduates out of `CONTEXT.md` or `known-issues.md`. Git history keeps the detail. Issue numbers refer to old known-issues entries.
 
+## 2026-12-05
+
+- Built the data-based skip rule (owner approved): SPY first, skip symbols at SPY's newest bar, flag likely delistings. `--skip-hours` is removed; `--force` is new. Owner ran vitest, tsc and one real run: requested 2, skipped as current 493, likely delisted 0 (the flag lags one run).
+- Second manual price pass: 455 requested, 566 new bars, 0 revisions, no errors. A rerun of 39 symbols with `--skip-hours=0` fixed the gap. 494 of 495 symbols are current to 2026-12-04.
+- The 12 hour skip window skipped 39 symbols (OMC to REG) that the first pass fetched before the close. Replaced by the data-based rule (`decisions.md`).
+- AES stops at 2026-12-02, likely delisted after an acquisition due to close that day (known issue 36).
+
+## 2026-12-04
+
+- First nightly price sync (manual run from 04:39 UTC): finished, 375 requests, 374 new bars, 0 revisions. The 18 hour skip rule skipped 120 symbols. Fix: 12 hours.
+- SPY bar timing: the 2026-12-04 bar existed at 5:15 pm ET and was unchanged at 6 pm and 7 pm (SPY only).
+
+## 2026-12-03
+
+- Docs reconciled after session 2: issues 29 to 35 added, issue 18 closed, issues 1 and 8 rewritten, one handoff file (`handoff.md`), file name references fixed, risks R19 to R21 added.
+- Split sanity check on all 166 splits: every split has a bar on its ex-date. 162 show a raw price jump within 25% of the split ratio. The other 4 (HLT, LDOS, MSI, TMUS) are reverse splits that coincide with a spin-off or merger.
+- Share audit with `--threshold=1.4` on 114 companies with splits: 58 raw series with a step, 47 fixed, 11 remain. 5 match mergers (CNC, GPN, OKE, TMUS, WAB), 3 are source data issues (PCAR, WSM, CRWD), 3 are weighted average or share structure effects (AMCR, DD, CVNA). No rule failure found.
+- Share adjuster detects restatement by comparing the latest value with the first reported value (`buildShareAdjuster`). Verified on AAPL and HWM. Audit at the 2x level: 41 of 44 share jumps fixed.
+- Large dividends (20% or more of the prior close) are now `review` rows (`LARGE_DIVIDEND`), never splits. The old rule promoted 8 events and 4 changed no share count.
+- `corporate_actions.amount` holds the numeric factor or dividend for `review` rows. 56 old rows were filled from `note`.
+- Full Tiingo backfill: 493 symbols plus SPY and AAPL, 495 of 500 symbols counted for 2026-12. 0 raw close revisions. 166 splits and 64 review rows.
+- Price job built: `scripts/price-sync.ts`, throttle (48/hour, 950/day), symbol budget, queue, store. It runs as a dry run unless you pass `--run`.
+- `adjustShares` hook wired to `corporate_actions` (`getRecordsAsOfSplitAdjusted`, opt-in). Scoring does not use it yet.
+- Price tables added: `price_fetch_state`, `price_request_log`, `price_bar_first_seen`, `price_revisions`. Column `corporate_actions.note` added.
+- Corporate action classifier and split fraction converter built and tested.
+
 ## 2026-12-02
 
-- Split CONTEXT.md into `CONTEXT.md`, `decisions.md`, `architecture.md`, `known-issues.md`, `roadmap.md`, `changelog.md` and `investigations/`.
+- Split CONTEXT.md into `CONTEXT.md`, `decisions.md`, `architecture.md`, `known-issues.md`, `roadmap.md`, `CHANGELOG.md` and `investigations/`.
 - Verified first `fundamentals-2` snapshot write: 500 rows, 301 candidates, 7 expected companies have no overall score.
+- Split-adjusted share counts (buildShareAdjuster, getRecordsAsOfSplitAdjusted) verified on AAPL.
 
 ## 2026-12-01
 

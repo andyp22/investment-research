@@ -171,17 +171,99 @@ export const corporateActions = pgTable(
       .notNull()
       .references(() => companies.id, { onDelete: "cascade" }),
     exDate: date("ex_date", { mode: "string" }).notNull(),
-    kind: text("kind").notNull(), // "split" | "dividend"
+    kind: text("kind").notNull(), // "split" | "dividend" | "review"
     /** Split ratio: 4-for-1 is numerator 4, denominator 1. */
     splitNumerator: doublePrecision("split_numerator"),
     splitDenominator: doublePrecision("split_denominator"),
-    /** Cash dividend per share. */
+    /** Cash dividend per share. For kind 'review', the vendor factor or the cash amount, see note. */
     amount: doublePrecision("amount"),
     source: text("source").notNull(),
+    /** Why a "review" row was quarantined, or where a share distribution came from. */
+    note: text("note"),
   },
   (t) => [
     uniqueIndex("corporate_actions_uq").on(t.companyId, t.exDate, t.kind),
   ],
+);
+
+/**
+ * One row per symbol per calendar month. Counts every symbol fetched, including removed members.
+ * Counting rule (owner-reported 2026-12-02, unchecked at the vendor):
+ *   ok or empty 200 response -> counts toward the 500-symbol cap.
+ *   404, 429, 401            -> do not count.
+ * `countsTowardCap` turns true on the first counting fetch and never turns back.
+ */
+export const priceFetchState = pgTable(
+  "price_fetch_state",
+  {
+    id: serial("id").primaryKey(),
+    symbol: text("symbol").notNull(),
+    /** Kept when a company leaves the index. Null if the symbol never had a company row. */
+    companyId: integer("company_id").references(() => companies.id, {
+      onDelete: "set null",
+    }),
+    /** Calendar month in UTC, "YYYY-MM". */
+    fetchMonth: text("fetch_month").notNull(),
+    countsTowardCap: boolean("counts_toward_cap").notNull().default(false),
+    /** Kept so the guard can also test a rolling 30-day window if Tiingo turns out to use one. */
+    firstCountedAt: timestamp("first_counted_at", { withTimezone: true }),
+    lastAttemptAt: timestamp("last_attempt_at", {
+      withTimezone: true,
+    }).notNull(),
+    /** "ok" | "empty" | "not_found" | "rate_limited" | "auth_error" | "error" */
+    lastOutcome: text("last_outcome").notNull(),
+    lastHttpStatus: integer("last_http_status"),
+    rowsStored: integer("rows_stored"),
+    newestBarDate: date("newest_bar_date", { mode: "string" }),
+  },
+  (table) => [
+    uniqueIndex("price_fetch_state_symbol_month_uq").on(
+      table.symbol,
+      table.fetchMonth,
+    ),
+  ],
+);
+
+/** When each day's bar first appeared at Tiingo. Answers "when is the day's bar ready". */
+export const priceBarFirstSeen = pgTable(
+  "price_bar_first_seen",
+  {
+    companyId: integer("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    barDate: date("bar_date", { mode: "string" }).notNull(),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.companyId, table.barDate] })],
+);
+
+/** A stored raw close that a later pull changed. The price-source decision reopens if old dates appear here. */
+export const priceRevisions = pgTable(
+  "price_revisions",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    barDate: date("bar_date", { mode: "string" }).notNull(),
+    previousClose: doublePrecision("previous_close").notNull(),
+    newClose: doublePrecision("new_close").notNull(),
+    detectedAt: timestamp("detected_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index("price_revisions_company_idx").on(table.companyId)],
+);
+
+export const priceRequestLog = pgTable(
+  "price_request_log",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    symbol: text("symbol").notNull(),
+    requestedAt: timestamp("requested_at", { withTimezone: true }).notNull(),
+    httpStatus: integer("http_status").notNull(),
+  },
+  (table) => [index("price_request_log_requested_idx").on(table.requestedAt)],
 );
 
 /* ------------------------------------------------------------------ */
