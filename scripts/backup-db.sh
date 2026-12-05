@@ -4,7 +4,7 @@
 # Usage: pnpm run db:backup
 #
 # Optional environment variables:
-#   BACKUP_DIR        Backup folder. Default: $HOME/investment-backups
+#   BACKUP_DIR        Backup folder. Default: /mnt/f/InvestmentAppDbBackups
 #   POSTGRES_SERVICE  Docker compose service name. Default: db
 #   DATABASE_USER     Default: app
 #   DATABASE_NAME     Default: investment
@@ -16,7 +16,7 @@ set -euo pipefail
 script_directory="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$script_directory/.."
 
-backup_directory="${BACKUP_DIR:-$HOME/investment-backups}"
+backup_directory="${BACKUP_DIR:-/mnt/f/InvestmentAppDbBackups}"
 postgres_service="${POSTGRES_SERVICE:-db}"
 database_user="${DATABASE_USER:-app}"
 database_name="${DATABASE_NAME:-investment}"

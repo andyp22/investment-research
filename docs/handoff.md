@@ -11,7 +11,7 @@ Keep it under 60 lines. Finished items move to the changelog. Design facts live 
 - `corporate_actions` holds 166 splits, dividends and 64 `review` rows (40 odd split factors, 24 large dividends). [verified]
 - December symbol count at Tiingo: 495 of 500. [verified]
 - `getRecordsAsOfSplitAdjusted` gives split-adjusted share counts. No scorer uses it. [verified on AAPL and HWM; audit of 114 companies]
-- Session 3a is finished. `analysis_snapshots` holds the first `fundamentals-2` write: 500 rows, 301 candidates. [owner-reported]
+- Session 3a is finished. `analysis_snapshots` holds the first `fundamentals-2` write: 500 rows for 2026-12-01, 301 with an overall score. [verified 2026-12-05]
 - The nightly price sync is not scheduled. Manual passes on 2026-12-04 and 2026-12-05 finished with no errors and 0 revisions. 494 of 495 symbols are current to 2026-12-04. AES stops at 2026-12-02 (likely delisted after an acquisition due to close that day [inferred]). [owner-reported]
 - The data-based skip rule is built. Vitest and tsc pass. A real run requested 2 and skipped 493 as current. [owner-verified] The CLI has `--force`; `--skip-hours` is removed.
 - Nothing past scoring is built. Screener, auth, SnapTrade, backtests, and AWS have not started.
@@ -52,8 +52,7 @@ Keep it under 60 lines. Finished items move to the changelog. Design facts live 
 ## Check first next session
 
 - Read the end of the last nightly log: the `Done.` line and any `Stopping the run`, `HTTP 4` or `parse failed` lines.
-- Run `SELECT count(*) FROM price_revisions;`.
+- Run `scripts/db-counts.ts` (read-only role). Expect `price_revisions` 0 and the snapshot rows to match the 2026-12-05 counts.
 - Run the stale list query (in `docs/investigation/price-backfill-2026-12-03.md`), with the newest SPY bar as the date. Only AES should remain.
 - Check whether AES is now reported as likely delisted.
-- Confirm the snapshot row count and candidate count in the database (R10).
 - Run `pnpm verify`.

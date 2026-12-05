@@ -5,18 +5,22 @@
       "Bash(pnpm tsc *)",
       "Bash(pnpm tsx --env-file=.env.local scripts/asof-smoke.ts *)",
       "Bash(pnpm tsx --env-file=.env.local scripts/asof-universe-report.ts *)",
-      "Bash(pnpm tsx --env-file=.env.local scripts/score-smoke.ts *)",
+      "Bash(pnpm tsx --env-file=.env.local scripts/db-counts.ts*)",
       "Bash(pnpm tsx --env-file=.env.local scripts/gate-peers.ts *)",
       "Bash(pnpm tsx --env-file=.env.local scripts/price-universe.ts *)",
-      "Bash(pnpm tsx --env-file=.env.local scripts/snapshot-fundamentals.ts *)",
+      "Bash(pnpm tsx --env-file=.env.local scripts/score-smoke.ts *)",
       "Bash(pnpm tsx --env-file=.env.local scripts/sec-inspect.ts *)",
+      "Bash(pnpm tsx --env-file=.env.local scripts/snapshot-fundamentals.ts *)",
       "Bash(git status*)",
       "Bash(git diff*)",
       "Bash(git log*)",
       "Bash(git add *)",
       "Bash(wc *)",
       "Bash(pnpm verify)",
-      "Bash(pnpm test*)"
+      "Bash(pnpm test*)",
+      "Bash(docker compose ps*)",
+      "Bash(docker compose up -d*)",
+      "Bash(docker compose logs*)"
     ],
     "ask": [
       "Bash(* --write*)",
@@ -24,10 +28,11 @@
       "Bash(pnpm run ingest *)",
       "Bash(pnpm run db:push*)",
       "Bash(pnpm tsx --env-file=.env.local scripts/price-spike.ts*)",
-      "Bash(docker compose *)",
-      "Bash(psql *)",
       "Edit(./docs/decisions.md)",
-      "Edit(./src/lib/db/schema.ts)"
+      "Edit(./src/lib/db/schema.ts)",
+      "Bash(docker compose down*)",
+      "Bash(docker compose *)",
+      "Bash(psql *)"
     ],
     "deny": [
       "Read(./.env*)",

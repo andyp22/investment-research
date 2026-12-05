@@ -46,18 +46,77 @@ Work so far covers data ingestion and a fundamentals-only quality score. The scr
 
    Do not put `--` before the arguments. Details: [docs/sp500-data-ingestion.md](docs/sp500-data-ingestion.md).
 
-5. Prices are optional and use the Tiingo budget (500 symbols a month). Run a dry run first, and read the docs before using `--run`:
+5. Optional: create a read-only database role for count checks (`scripts/db-counts.ts`). Choose a password, run the command below, then add `DATABASE_URL_READONLY=postgres://readonly_app:PASSWORD@localhost:5432/investment` to `.env.local`:
+
+   ```bash
+   docker compose exec -T db psql -U app -d investment -v ro_password=PASSWORD < scripts/sql/create-readonly-role.sql
+   ```
+
+6. Prices are optional and use the Tiingo budget (500 symbols a month). Run a dry run first, and read the docs before using `--run`:
 
    ```bash
    pnpm tsx --env-file=.env.local scripts/price-sync.ts
    ```
 
-6. Start the app and verify the setup:
+7. Start the app and verify the setup:
 
    ```bash
    pnpm dev       # http://localhost:3000
    pnpm verify    # tests and typecheck
    ```
+
+## Backup and restore
+
+Backups go to `/mnt/f/InvestmentAppDbBackups` (override with `BACKUP_DIR`). They live outside the Docker volume, so `docker compose down -v` does not delete them. Nothing schedules the backup yet, so run it by hand.
+
+**Back up:**
+
+```bash
+pnpm run db:backup
+```
+
+It writes three files per run, named with a timestamp:
+
+- `investment-TIMESTAMP.dump`: full custom-format dump, checked for readability
+- `investment-TIMESTAMP-snapshots.sql.gz`: readable copy of `analysis_snapshots` and `positions`
+- `investment-TIMESTAMP-manifest.txt`: row counts and the dump's SHA-256
+
+Daily files older than 14 days (`KEEP_DAYS`) are deleted. Backups made on the 1st of a month are kept.
+
+**Test a restore** into a scratch database. Do this first, and it does not touch live data:
+
+```bash
+backup_dir=/mnt/f/InvestmentAppDbBackups
+dump_file=$(ls -t $backup_dir/investment-*.dump | head -1)
+docker compose exec db createdb -U app restore_test
+docker compose exec -T db pg_restore -U app -d restore_test --no-owner < "$dump_file"
+```
+
+Compare the restored counts with the manifest, and check the checksum:
+
+```bash
+manifest=$(ls -t $backup_dir/investment-*-manifest.txt | head -1)
+tables="companies universe_members sec_facts sec_fetch_state price_daily corporate_actions analysis_snapshots positions"
+diff <(grep -E "^($(echo $tables | tr ' ' '|')):" "$manifest") \
+     <(for table_name in $tables; do
+         echo "$table_name: $(docker compose exec -T db psql -U app -d restore_test -tAc "select count(*) from $table_name" | tr -d '\r')"
+       done) && echo "COUNTS MATCH"
+sha256sum "$dump_file" | diff - <(tail -1 "$manifest") && echo "CHECKSUM MATCH"
+docker compose exec db dropdb -U app restore_test
+```
+
+A few extra rows in `price_daily` are expected if a price sync ran between the dump and the manifest. Any other difference is not.
+
+**Restore for real** (this replaces the live database; only do it after a data loss):
+
+```bash
+docker compose down -v          # wipes the Docker volume
+docker compose up -d
+# wait until the database accepts connections: docker compose exec db pg_isready -U app
+docker compose exec -T db pg_restore -U app -d investment --no-owner < "$dump_file"
+```
+
+Do not run `pnpm run db:push` first, because the dump already contains the schema. Then re-create the read-only role (installation step 5) and run `pnpm tsx --env-file=.env.local scripts/db-counts.ts` to check the counts. `pnpm run db:reset` runs a backup before it wipes anything.
 
 ## Dependencies
 

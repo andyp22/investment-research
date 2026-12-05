@@ -9,7 +9,7 @@ Sources: `handoff.md`, `roadmap.md`, `risks.md`, `CHANGELOG.md`.
 - Fundamentals scoring and price data both work. The nightly price sync is not scheduled yet.
 - Score parameters are unvalidated (R6). Nothing past scoring is built: no valuation, signals, UI, auth, SnapTrade or backtests.
 - The forward test needs dated snapshots. No runner writes them daily yet.
-- The backup restore test is not recorded anywhere (R15) [unchecked].
+- Backups work: a restore test matched the manifest counts and checksum (R15, mitigated) [owner-reported]. The backup is manual, not scheduled.
 
 ## Done since last status (2026-12-03)
 
@@ -44,21 +44,21 @@ Sources: `handoff.md`, `roadmap.md`, `risks.md`, `CHANGELOG.md`.
 | Price symbols counted for Dec | 495 of 500                    | [verified]       |
 | Symbols current to 2026-12-04 | 494 of 495                    | [owner-reported] |
 | Raw close revisions seen      | 0                             | [verified]       |
-| Candidates in latest snapshot | 301 of 500 rows               | [owner-reported] |
+| Snapshot rows with a score    | 301 of 500 (as-of 2026-12-01) | [verified]       |
 | Tests                         | Not run this session          | [unchecked]      |
 
 ## Risks that changed
 
 - R4: still 0 revisions, but only over gaps of 1 to 2 days. Monitoring.
 - R22: mitigated by the data-based skip rule. Watch the first scheduled nights.
-- R10 is still open: the snapshot counts are owner-reported, not read from the database.
-- Top exposure: R6, R8, R15, R7, R3.
+- R10 closed: the snapshot counts were read from the database on 2026-12-05 [verified].
+- R15 moved to Mitigated after the restore test. Top exposure: R6, R8, R7, R3.
 
 ## Decisions needed from the owner
 
 1. Confirm the 5 day and 7 day delisting parameters (`decisions.md`).
 2. Choose the scheduler: Windows Task Scheduler under WSL, cron in WSL, or a Node loop. WSL stops when the PC sleeps.
-3. Choose a backup folder on a different disk, then run one restore test (R15).
+3. Schedule `pnpm run db:backup` next to the nightly sync (R15).
 4. Decide on `no_dilution` (known issue 33).
 
 ## History

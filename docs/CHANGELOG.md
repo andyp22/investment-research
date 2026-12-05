@@ -4,6 +4,10 @@ One line per finished item, newest first. Add a line when something graduates ou
 
 ## 2026-12-05
 
+- Verified the first `fundamentals-2` snapshot with `db-counts.ts`: 500 rows, 301 with an overall score (risk R10 closed). Other counts that day: price_daily 1,970,700; sec_facts 510,354; price_fetch_state 495; price_revisions 0.
+- Added a backup and restore section to `README.md`. `CLAUDE.md` now points to `db:reset`, which backs up first.
+- Backups now go to `/mnt/f/InvestmentAppDbBackups`. Restore test: row counts and checksum matched the manifest [owner-reported] (risk R15).
+- Added read-only Postgres role `readonly_app` (`scripts/sql/create-readonly-role.sql`) and `scripts/db-counts.ts`, which uses `DATABASE_URL_READONLY`. Owner confirmed a write is refused [owner-reported]. Re-create the role after `docker compose down -v`.
 - Retired `CONTEXT.md`. Its goal moved to `roadmap.md`. Current state is `handoff.md` only. Standard check command is `pnpm verify`. Fixed stale paths and script names in docs and `.claude/`.
 - Built the data-based skip rule (owner approved): SPY first, skip symbols at SPY's newest bar, flag likely delistings. `--skip-hours` is removed; `--force` is new. Owner ran vitest, tsc and one real run: requested 2, skipped as current 493, likely delisted 0 (the flag lags one run).
 - Second manual price pass: 455 requested, 566 new bars, 0 revisions, no errors. A rerun of 39 symbols with `--skip-hours=0` fixed the gap. 494 of 495 symbols are current to 2026-12-04.
