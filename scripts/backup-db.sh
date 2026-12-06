@@ -62,6 +62,19 @@ if [ -z "$dump_server_id" ] || [ "$dump_server_id" != "$app_server_id" ]; then
 Check which Docker engine 'docker compose' reaches. No backup was made."
 fi
 
+# Matching identities do not prove the database has data: if the app connection and 'docker compose'
+# both reach the same stale engine, both say the same thing and an empty copy would be backed up
+# (the 2026-12-05 incident, known issue 45). These two tables always hold data once the app has run.
+for required_table in companies price_daily; do
+  required_count="$(run_in_database psql -U "$database_user" -d "$database_name" \
+    -tAc "select count(*) from $required_table" | tr -d '\r[:space:]')" \
+    || fail "Could not count rows in $required_table. No backup was made."
+  if ! [[ "$required_count" =~ ^[0-9]+$ ]] || [ "$required_count" -eq 0 ]; then
+    fail "Table $required_table has 0 rows (or could not be counted: '$required_count'). \
+This looks like an empty or stale database. No backup was made."
+  fi
+done
+
 mkdir -p "$backup_directory"
 
 # 1. Full dump. Write to a temporary name so a failed run leaves no false backup.

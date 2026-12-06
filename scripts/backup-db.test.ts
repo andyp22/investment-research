@@ -111,6 +111,39 @@ describe("backup-db.sh: refusing to back up the wrong database", () => {
   });
 });
 
+describe("backup-db.sh: refusing to back up an empty database (issue 45)", () => {
+  // Two stale engines give matching identities, so only the contents can show the copy is empty.
+  it.each(["companies", "price_daily"])("stops and writes no file when %s has 0 rows", (table) => {
+    const run = backup({ [`STUB_COUNT_${table}`]: "0" });
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain(table);
+    expect(run.stderr).toMatch(/0 rows|empty/i);
+    expect(filesIn(backupDirectory)).toEqual([]);
+    expect(run.calls.some((call) => call.includes("pg_dump"))).toBe(false);
+  });
+
+  it("stops when a row count is not a number", () => {
+    const run = backup({ STUB_COUNT_companies: "" });
+    expect(run.status).toBe(1);
+    expect(run.stderr).toMatch(/could not be counted: ''/); // the 0-row message has no "could not be counted"
+    expect(run.calls.some((call) => call.includes("pg_dump"))).toBe(false);
+    expect(filesIn(backupDirectory)).toEqual([]);
+  });
+
+  it("says no backup was made when the count query itself fails", () => {
+    const run = backup({ STUB_COUNT_STATUS: "2" });
+    expect(run.status).toBe(1);
+    expect(run.stderr).toMatch(/Could not count rows in companies/);
+    expect(run.stderr).toMatch(/No backup was made/);
+    expect(run.calls.some((call) => call.includes("pg_dump"))).toBe(false);
+    expect(filesIn(backupDirectory)).toEqual([]);
+  });
+
+  it("still backs up when only other tables are empty (positions starts empty)", () => {
+    expect(backup({ STUB_COUNT_positions: "0", STUB_COUNT_analysis_snapshots: "0" }).status).toBe(0);
+  });
+});
+
 describe("backup-db.sh: other failures leave no false backup", () => {
   it("stops when the database is not ready", () => {
     const run = backup({ STUB_DB_READY_STATUS: "1" });

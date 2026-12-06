@@ -2,7 +2,10 @@
  * Safety guard for integration tests. Pure: no database, no environment.
  * Integration tests wipe tables, so they must never reach the real database.
  * The URL must pass four checks: no query string, a local host, a database name ending in `_test`,
- * and not the same server and port as the production URL.
+ * and not the production server. "Production server" means port 5432 (the `db` service in docker-compose.yml),
+ * which is refused always, plus the same machine and port as the production URL when one is given.
+ * The always-refuse rule exists because `DATABASE_URL` usually lives only in `.env.local`, which tests
+ * do not load, so the comparison alone often has nothing to compare (known issue 43).
  *
  * Why no query string: pg-connection-string copies every query parameter into the connection config, and
  * `?host=` and `?port=` override the host and port in the URL itself. The checks below read the URL's own
@@ -15,6 +18,18 @@ export const DEFAULT_TEST_DATABASE_URL =
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
+/**
+ * The host port the production `db` service publishes in docker-compose.yml. A test database never uses it.
+ * A unit test checks this against the compose file. Not the same idea as the Postgres default port in `portOf`.
+ */
+export const PRODUCTION_PORT = "5432";
+
+/** localhost, 127.0.0.1 and [::1] are the same machine, so they compare as one host. */
+function normalizedHost(url: URL): string {
+  return LOCAL_HOSTS.has(url.hostname) ? "loopback" : url.hostname;
+}
+
+/** The port the URL connects to. No port in the URL means the Postgres default, 5432. */
 function portOf(url: URL): string {
   return url.port === "" ? "5432" : url.port;
 }
@@ -47,6 +62,12 @@ export function assertSafeTestDatabaseUrl(
     );
   }
 
+  if (portOf(parsedTest) === PRODUCTION_PORT) {
+    throw new Error(
+      "Refusing to run: port 5432 is the production database port. The test database uses another port.",
+    );
+  }
+
   if (productionUrl !== undefined && productionUrl !== "") {
     let parsedProduction: URL | null = null;
     try {
@@ -56,7 +77,7 @@ export function assertSafeTestDatabaseUrl(
     }
     if (
       parsedProduction !== null &&
-      parsedProduction.hostname === parsedTest.hostname &&
+      normalizedHost(parsedProduction) === normalizedHost(parsedTest) &&
       portOf(parsedProduction) === portOf(parsedTest)
     ) {
       throw new Error(

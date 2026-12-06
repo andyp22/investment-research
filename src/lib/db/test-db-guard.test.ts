@@ -1,7 +1,10 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   assertSafeTestDatabaseUrl,
   DEFAULT_TEST_DATABASE_URL,
+  PRODUCTION_PORT,
 } from "./test-db-guard";
 
 const PRODUCTION = "postgres://app:localdev@localhost:5432/investment";
@@ -40,6 +43,42 @@ describe("assertSafeTestDatabaseUrl", () => {
         PRODUCTION,
       ),
     ).toThrow(/production/i);
+  });
+
+  // Issue 43: DATABASE_URL is usually not in the shell, so the comparison above has nothing to read.
+  it("refuses port 5432 even when no production URL is given", () => {
+    expect(() =>
+      assertSafeTestDatabaseUrl("postgres://app:localdev@localhost:5432/investment_test", undefined),
+    ).toThrow(/production/i);
+  });
+
+  it("refuses an implicit port, which is 5432", () => {
+    expect(() =>
+      assertSafeTestDatabaseUrl("postgres://app:localdev@localhost/investment_test", undefined),
+    ).toThrow(/production/i);
+  });
+
+  it.each([
+    ["localhost", "127.0.0.1"],
+    ["127.0.0.1", "localhost"],
+    ["[::1]", "localhost"],
+    ["localhost", "[::1]"],
+  ])("treats test host %s and production host %s as the same server", (testHost, productionHost) => {
+    expect(() =>
+      assertSafeTestDatabaseUrl(
+        `postgres://app:localdev@${testHost}:5434/investment_test`,
+        `postgres://app:x@${productionHost}:5434/investment`,
+      ),
+    ).toThrow(/production/i);
+  });
+
+  it("still accepts a different port on the same machine", () => {
+    expect(() =>
+      assertSafeTestDatabaseUrl(
+        "postgres://app:localdev@127.0.0.1:5433/investment_test",
+        "postgres://app:x@localhost:5434/investment",
+      ),
+    ).not.toThrow();
   });
 
   it("refuses a remote host", () => {
@@ -124,5 +163,14 @@ describe("assertSafeTestDatabaseUrl", () => {
     } catch (error) {
       expect(String(error)).not.toContain("hunter2");
     }
+  });
+});
+
+describe("PRODUCTION_PORT", () => {
+  // The guard hardcodes the production port. If docker-compose.yml moves it, the guard would go stale silently.
+  it("is the host port the db service publishes in docker-compose.yml", () => {
+    const compose = readFileSync(resolve(__dirname, "../../../docker-compose.yml"), "utf8");
+    const dbService = compose.split(/^ {2}db-test:/m)[0]!;
+    expect(dbService).toContain(`"${PRODUCTION_PORT}:5432"`);
   });
 });

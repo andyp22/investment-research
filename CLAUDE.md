@@ -21,7 +21,7 @@ It is a research tool, not financial advice. Benchmark everything against SPY.
 - Typecheck: `pnpm tsc --noEmit`
 - Script: `pnpm tsx --env-file=.env.local scripts/NAME.ts`
 - Ingest: `pnpm run ingest universe` or `pnpm run ingest facts TICKER` (no `--` before args)
-- Reset database: `pnpm run db:reset` (backs up first, then wipes and re-creates the schema). Re-create the read-only role afterwards.
+- Reset database: `pnpm run db:reset` (backs up first, then wipes and re-creates the schema). Re-create the read-only role afterwards. It stops if `companies` or `price_daily` is empty; manual steps: `README.md`, section "Backup and restore".
 - Backup: `pnpm run db:backup`. Restore steps: `README.md`, section "Backup and restore".
 - Row counts (read-only role): `pnpm tsx --env-file=.env.local scripts/db-counts.ts`
 
