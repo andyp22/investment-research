@@ -22,7 +22,7 @@ scripts/                     (run with: pnpm tsx --env-file=.env.local scripts/N
   sec-inspect.ts             live SEC companyfacts inspector; default diagnoses 0-row companies; --tags='regex' (quote it) lists candidate tags
   smoke.ts                   probe of fin-ratios exports and its EDGAR fetcher
   score-smoke.ts             eligibility, gates, Altman Z', Piotroski for tickers; cross-checks fin-ratios; LEAK check
-  gate-peers.ts              read-only evaluation of gates against sector peers (sections 0 to 5); see investigations/gate-peers.md
+  gate-peers.ts              read-only evaluation of gates against sector peers (sections 0 to 5); see docs/investigation/gate-peers.md
   snapshot-fundamentals.ts   preview of the fundamentals ranking; writes analysis_snapshots only with --write
   price-universe.ts          prints which companies get prices under the selection rules; read-only
   price-spike.ts             Tiingo spike runner (13 tickers); saves snapshots, compares reruns
@@ -90,7 +90,7 @@ src/lib/scoring/             unit tests and tsc clean (owner-reported 2026-11-28
 
 ## Scoring rules at a glance
 
-Reasons and evidence are in `decisions.md` and `investigations/gate-peers.md`.
+Reasons and evidence are in `decisions.md` and `docs/investigation/gate-peers.md`.
 
 - **Eligibility:** industrial route only; zero records, an unusable newest record, or STALE_SERIES means not scored (reasons NOT_INDUSTRIAL, NO_RECORDS, NEWEST_RECORD_UNUSABLE, STALE_DATA).
 - **Five safety gates:** `positive_equity_or_profitable`; `interest_coverage` (pass at 3 or above; below 3 fails only if also below 0.5 x sector median; not_computable without a benchmark); `debt_to_assets` (at most 0.6; bounded by total liabilities / total assets when debt is untagged, never fails on the bound); `current_ratio_vs_peers` (at least 0.5 x sector median); `operating_cash_flow_positive`.

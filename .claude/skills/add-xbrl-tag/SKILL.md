@@ -21,7 +21,7 @@ Arguments: `$ARGUMENTS`
 9. Run `scripts/asof-universe-report.ts` with `--json=` to a new file.
 10. Compare the new report with `data/asof-report.json`.
 11. Add a test in `src/lib/sec/asof.test.ts` for the new tag.
-12. Run `pnpm vitest run` and `pnpm tsc --noEmit`.
+12. Run `pnpm verify`.
 
 ## Rules
 

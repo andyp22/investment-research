@@ -1,13 +1,17 @@
 ---
 paths:
-  - "src/lib/prices/**"
+  - "src/lib/ingest/tiingo-*.ts"
+  - "src/lib/ingest/request-throttle.ts"
+  - "src/lib/ingest/symbol-budget.ts"
+  - "src/lib/ingest/corporate-actions.ts"
+  - "src/lib/ingest/split-fraction.ts"
   - "src/lib/ingest/price-*.ts"
   - "scripts/price-*.ts"
 ---
 
 # Price ingestion rules
 
-Evidence: `investigations/price-spike.md`. Requirements: `roadmap.md`, session 2.
+Evidence: `docs/investigation/price-spike.md`. Requirements: `roadmap.md`, session 2.
 
 ## Vendor limits [unchecked beyond the spike]
 

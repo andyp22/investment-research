@@ -9,8 +9,8 @@ This project loads the S&P 500 company list in two steps:
 
 ## Prerequisites
 
-- Node.js 20.6+ (for `tsx --env-file`) and pnpm
-- PostgreSQL running and reachable, with the schema applied (via your Drizzle migrations)
+- Node.js 24 (see `.nvmrc`; `tsx --env-file` needs 20.6 or newer) and pnpm
+- PostgreSQL running and reachable, with the schema applied (`pnpm run db:push`)
 - `.env.local` in the project root containing:
 
 ```
@@ -46,7 +46,7 @@ pnpm add -D cheerio
 "scripts": {
   "fetch:sp500": "tsx scripts/fetch-sp500.ts",
   "ingest": "tsx --env-file=.env.local scripts/ingest.ts",
-  "sp500:refresh": "pnpm fetch:sp500 && pnpm ingest universe"
+  "refresh:sp500": "pnpm fetch:sp500 && pnpm ingest universe && pnpm ingest facts --all"
 }
 ```
 
@@ -100,7 +100,7 @@ A full pass takes about 10.3 hours (48 requests per hour). Start it late in the 
 To re-download the list and reload the universe and all facts in one command:
 
 ```bash
-pnpm sp500:refresh
+pnpm refresh:sp500
 ```
 
 Then run the facts step as needed.
@@ -138,4 +138,4 @@ If you run these from the VS Code terminal in WSL, `localhost` in `DATABASE_URL`
 | `no pg_hba.conf entry`                | The server isn't configured to allow your host or user. Update `pg_hba.conf` and reload.            |
 | SSL errors on a hosted DB             | Add `?sslmode=require` to `DATABASE_URL`.                                                           |
 | `password authentication failed`      | Wrong credentials, or special characters in the password that need URL-encoding.                    |
-| `relation "companies" does not exist` | Apply your Drizzle migrations (for example, `pnpm drizzle-kit migrate`) before ingesting.           |
+| `relation "companies" does not exist` | Run `pnpm run db:push` before ingesting.           |

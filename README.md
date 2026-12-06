@@ -1,36 +1,152 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Investment Research
 
-## Getting Started
+A personal web app that finds undervalued US companies, flags favourable entry points, and tracks exit rules. It starts with the S&P 500 and benchmarks everything against SPY. Fundamentals come from SEC EDGAR and prices from the Tiingo free tier. It is a research tool, not financial advice.
 
-First, run the development server:
+Work so far covers data ingestion and a fundamentals-only quality score. The screener UI, auth, brokerage sync and backtests are not built yet. Current state: [docs/handoff.md](docs/handoff.md).
+
+## Requirements
+
+- Node.js 24 (see `.nvmrc`)
+- pnpm
+- Docker, for Postgres 17
+- A Tiingo API key (free tier)
+- An email-style User-Agent string for SEC requests
+
+## Installation
+
+1. Install dependencies:
+
+   ```bash
+   pnpm install
+   ```
+
+   The `postinstall` script applies the `fin-ratios` patch in `patches/`.
+
+2. Create `.env.local` in the project root:
+
+   ```
+   DATABASE_URL=postgres://app:localdev@localhost:5432/investment
+   SEC_USER_AGENT="Your Name you@example.com"
+   TIINGO_API_KEY=your_tiingo_key
+   ```
+
+3. Start Postgres and create the schema:
+
+   ```bash
+   docker compose up -d
+   pnpm run db:push
+   ```
+
+4. Load the S&P 500 universe and SEC facts (takes a while):
+
+   ```bash
+   pnpm run ingest universe
+   pnpm run ingest facts --all
+   ```
+
+   Do not put `--` before the arguments. Details: [docs/sp500-data-ingestion.md](docs/sp500-data-ingestion.md).
+
+5. Optional: create a read-only database role for count checks (`scripts/db-counts.ts`). Choose a password, run the command below, then add `DATABASE_URL_READONLY=postgres://readonly_app:PASSWORD@localhost:5432/investment` to `.env.local`:
+
+   ```bash
+   docker compose exec -T db psql -U app -d investment -v ro_password=PASSWORD < scripts/sql/create-readonly-role.sql
+   ```
+
+6. Prices are optional and use the Tiingo budget (500 symbols a month). Run a dry run first, and read the docs before using `--run`:
+
+   ```bash
+   pnpm tsx --env-file=.env.local scripts/price-sync.ts
+   ```
+
+7. Start the app and verify the setup:
+
+   ```bash
+   pnpm dev       # http://localhost:3000
+   pnpm verify    # tests and typecheck
+   ```
+
+## Backup and restore
+
+Backups go to `/mnt/f/InvestmentAppDbBackups` (override with `BACKUP_DIR`). They live outside the Docker volume, so `docker compose down -v` does not delete them. Nothing schedules the backup yet, so run it by hand.
+
+**Back up:**
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+pnpm run db:backup
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+It writes three files per run, named with a timestamp:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- `investment-TIMESTAMP.dump`: full custom-format dump, checked for readability
+- `investment-TIMESTAMP-snapshots.sql.gz`: readable copy of `analysis_snapshots` and `positions`
+- `investment-TIMESTAMP-manifest.txt`: row counts and the dump's SHA-256
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Daily files older than 14 days (`KEEP_DAYS`) are deleted. Backups made on the 1st of a month are kept.
 
-## Learn More
+**Test a restore** into a scratch database. Do this first, and it does not touch live data:
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+backup_dir=/mnt/f/InvestmentAppDbBackups
+dump_file=$(ls -t $backup_dir/investment-*.dump | head -1)
+docker compose exec db createdb -U app restore_test
+docker compose exec -T db pg_restore -U app -d restore_test --no-owner < "$dump_file"
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Compare the restored counts with the manifest, and check the checksum:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+manifest=$(ls -t $backup_dir/investment-*-manifest.txt | head -1)
+tables="companies universe_members sec_facts sec_fetch_state price_daily corporate_actions analysis_snapshots positions"
+diff <(grep -E "^($(echo $tables | tr ' ' '|')):" "$manifest") \
+     <(for table_name in $tables; do
+         echo "$table_name: $(docker compose exec -T db psql -U app -d restore_test -tAc "select count(*) from $table_name" | tr -d '\r')"
+       done) && echo "COUNTS MATCH"
+sha256sum "$dump_file" | diff - <(tail -1 "$manifest") && echo "CHECKSUM MATCH"
+docker compose exec db dropdb -U app restore_test
+```
 
-## Deploy on Vercel
+A few extra rows in `price_daily` are expected if a price sync ran between the dump and the manifest. Any other difference is not.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+**Restore for real** (this replaces the live database; only do it after a data loss):
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+docker compose down -v          # wipes the Docker volume
+docker compose up -d
+# wait until the database accepts connections: docker compose exec db pg_isready -U app
+docker compose exec -T db pg_restore -U app -d investment --no-owner < "$dump_file"
+```
+
+Do not run `pnpm run db:push` first, because the dump already contains the schema. Then re-create the read-only role (installation step 5) and run `pnpm tsx --env-file=.env.local scripts/db-counts.ts` to check the counts. `pnpm run db:reset` runs a backup before it wipes anything.
+
+## Dependencies
+
+Runtime:
+
+| Package | Use |
+| --- | --- |
+| next, react, react-dom | App framework (Next.js App Router) |
+| drizzle-orm, pg | Postgres access |
+| zod | Validation |
+| recharts | Charts |
+| fin-ratios | Scoring math cross-check (patched, see `patches/`) |
+| cheerio, domhandler | HTML parsing (S&P 500 list) |
+
+Development:
+
+| Package | Use |
+| --- | --- |
+| typescript, @types/* | Types |
+| vitest | Tests |
+| tsx | Run scripts |
+| drizzle-kit | Schema push |
+| eslint, eslint-config-next | Linting |
+| tailwindcss, @tailwindcss/turbopack | Styling |
+| patch-package | Applies the fin-ratios patch |
+
+## Documentation
+
+- [docs/handoff.md](docs/handoff.md): current state and next work
+- [docs/architecture.md](docs/architecture.md): code layout, data model, design rules
+- [docs/roadmap.md](docs/roadmap.md): goal and plan
+- [docs/decisions.md](docs/decisions.md): standing decisions
+- [docs/known-issues.md](docs/known-issues.md) and [docs/risks.md](docs/risks.md)

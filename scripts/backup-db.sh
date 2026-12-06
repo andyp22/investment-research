@@ -4,7 +4,7 @@
 # Usage: pnpm run db:backup
 #
 # Optional environment variables:
-#   BACKUP_DIR        Backup folder. Default: $HOME/investment-backups
+#   BACKUP_DIR        Backup folder. Default: /mnt/f/InvestmentAppDbBackups
 #   POSTGRES_SERVICE  Docker compose service name. Default: db
 #   DATABASE_USER     Default: app
 #   DATABASE_NAME     Default: investment
@@ -16,7 +16,7 @@ set -euo pipefail
 script_directory="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$script_directory/.."
 
-backup_directory="${BACKUP_DIR:-$HOME/investment-backups}"
+backup_directory="${BACKUP_DIR:-/mnt/f/InvestmentAppDbBackups}"
 postgres_service="${POSTGRES_SERVICE:-db}"
 database_user="${DATABASE_USER:-app}"
 database_name="${DATABASE_NAME:-investment}"
@@ -35,6 +35,16 @@ fail() {
   echo "ERROR: $*" >&2
   exit 1
 }
+
+# A Windows drive path (/mnt/f) only works while the drive is mounted. Without
+# the mount, mkdir would create the folder on the WSL disk and the backup would
+# look fine while sitting on the same machine as the database.
+if [[ "$backup_directory" =~ ^(/mnt/[a-z])(/|$) ]]; then
+  drive_root="${BASH_REMATCH[1]}"
+  if ! grep -qs " $drive_root " /proc/mounts; then
+    fail "$drive_root is not mounted. Mount the drive or set BACKUP_DIR."
+  fi
+fi
 
 if ! run_in_database pg_isready -U "$database_user" -d "$database_name" >/dev/null 2>&1; then
   fail "Database is not ready. Run 'docker compose ps' and check POSTGRES_SERVICE."

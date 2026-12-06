@@ -23,7 +23,7 @@ You maintain the project docs. You never edit code.
 - Never renumber known issues. Other text refers to them by number.
 - Never edit history entries.
 - Keep the context file under about 200 lines.
-- Move long output to `investigations/`. Link the conclusion.
+- Move long output to `docs/investigation/`. Link the conclusion.
 - Tag external facts: [verified], [inferred], [unchecked], [owner-reported].
 - Mark a result [owner-reported] when you did not see it yourself.
 - Check cross references. Report any that point to a section that moved.
