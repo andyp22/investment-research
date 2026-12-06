@@ -3,6 +3,7 @@ import type { FundamentalsResult } from "./fundamentals";
 import { NO_PEER_BENCHMARKS } from "./peers";
 import {
   DEFAULT_RANKING_PARAMETERS,
+  FUNDAMENTALS_METHODOLOGY_VERSION,
   compareForDisplay,
   rankCandidates,
   scoreFundamentals,
@@ -274,6 +275,61 @@ describe("scoreFundamentals: candidates", () => {
   });
 });
 
+describe("scoreFundamentals: weights", () => {
+  const withWeights = (qualityWeight: number, improvementWeight: number) => () =>
+    score(scored({}), "Test", { ...DEFAULT_RANKING_PARAMETERS, qualityWeight, improvementWeight });
+
+  it("rejects a negative weight even when the other one is large enough to keep the total positive", () => {
+    expect(withWeights(-1, 2)).toThrow(RangeError);
+    expect(withWeights(2, -1)).toThrow(RangeError);
+  });
+
+  it("accepts a weight of zero when the other is positive, and then ignores that component", () => {
+    expect(withWeights(0, 1)).not.toThrow();
+    expect(withWeights(1, 0)).not.toThrow();
+    const qualityOnly = score(scored({ piotroskiPassed: 4, piotroskiComputable: 8 }), "Test", {
+      ...DEFAULT_RANKING_PARAMETERS,
+      qualityWeight: 1,
+      improvementWeight: 0,
+    });
+    expect(qualityOnly.overallScore).toBe(50);
+  });
+});
+
+describe("scoreFundamentals: edges of the minimums", () => {
+  it("scores quality at exactly the minimum number of computable Piotroski tests (5), and not below it", () => {
+    const atMinimum = score(scored({ piotroskiPassed: 5, piotroskiComputable: 5 }));
+    expect(atMinimum.qualityScore).toBe(100);
+    expect(atMinimum.notCandidateReasons.join()).not.toContain("INSUFFICIENT_PIOTROSKI");
+    expect(score(scored({ piotroskiPassed: 4, piotroskiComputable: 4 })).qualityScore).toBeNull();
+  });
+
+  it("gives no percentile to a trend signal that has no value, whatever its status", () => {
+    const result = scored({});
+    if (!result.scored) throw new Error("fixture");
+    result.improvement[0] = { ...result.improvement[0]!, status: "pass", value: null };
+    const outcome = score(result);
+    expect(outcome.trendPercentiles["revenue_growth"]).toBeNull();
+    // The other three still count: 3 of 4 is the minimum.
+    expect(outcome.improvementScore).toBe(90);
+  });
+
+  it("gives no percentile to a not_computable trend signal even if it carries a value", () => {
+    const result = scored({});
+    if (!result.scored) throw new Error("fixture");
+    result.improvement[0] = { ...result.improvement[0]!, status: "not_computable", value: 5 };
+    expect(score(result).trendPercentiles["revenue_growth"]).toBeNull();
+  });
+});
+
+describe("the methodology version", () => {
+  // A deliberate pin. Changing a rule, weight or threshold means bumping this string (see /bump-methodology)
+  // and updating this line in the same commit, so old snapshots stay interpretable.
+  it("is fundamentals-2", () => {
+    expect(FUNDAMENTALS_METHODOLOGY_VERSION).toBe("fundamentals-2");
+  });
+});
+
 describe("rankCandidates", () => {
   it("shares a rank between equal scores and skips the next one (1, 2, 2, 4)", () => {
     const ranks = rankCandidates([
@@ -344,6 +400,19 @@ describe("compareForDisplay", () => {
     const ranks = rankCandidates([tied("A", 0, 8, 100), tied("B", 2, 6, 100)]);
     expect(ranks.get("A")).toBe(1);
     expect(ranks.get("B")).toBe(1);
+  });
+
+  it("sorts a missing gate count after a present one whichever way round it is asked", () => {
+    const missing = tied("X", null, 8, 100);
+    const present = tied("Y", 2, 8, 100);
+    expect(compareForDisplay(missing, present)).toBeGreaterThan(0);
+    expect(compareForDisplay(present, missing)).toBeLessThan(0);
+    expect(compareForDisplay(tied("X", null, 8, 100), tied("Y", 0, 8, 100))).toBeGreaterThan(0);
+  });
+
+  it("treats two missing gate counts as equal and goes on to the next tie-break", () => {
+    expect(compareForDisplay(tied("X", null, 9, 100), tied("Y", null, 8, 100))).toBeLessThan(0);
+    expect(compareForDisplay(tied("X", null, 8, 100), tied("Y", null, 9, 100))).toBeGreaterThan(0);
   });
 
   it("sorts a missing count after a present one", () => {

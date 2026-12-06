@@ -19,41 +19,15 @@
  * Symbols that already have the target bar are skipped.
  */
 import { db, pool } from "../src/lib/db";
+import { parsePriceSyncArgs } from "../src/lib/cli/price-sync-args";
 import { runPriceJob } from "../src/lib/ingest/price-job";
-
-const args = process.argv.slice(2);
-
-function flagValue(name: string): string | undefined {
-  const prefix = `--${name}=`;
-  return args
-    .find((argument) => argument.startsWith(prefix))
-    ?.slice(prefix.length);
-}
 
 async function main(): Promise<void> {
   const apiKey = process.env.TIINGO_API_KEY;
   if (!apiKey) throw new Error("Set TIINGO_API_KEY in .env.local");
 
-  const onlyText = flagValue("only");
-  const maxText = flagValue("max");
-
-  if (args.some((argument) => argument.startsWith("--skip-hours"))) {
-    throw new Error(
-      "--skip-hours is removed. The job now skips symbols that already have SPY's newest bar. Use --force to fetch them anyway.",
-    );
-  }
-
-  const summary = await runPriceJob(db, {
-    apiKey,
-    universe: flagValue("universe") ?? "sp500",
-    execute: args.includes("--run"),
-    onlySymbols: onlyText
-      ? onlyText.split(",").map((symbol) => symbol.trim())
-      : undefined,
-    maxRequests: maxText === undefined ? undefined : Number(maxText),
-    forceAll: args.includes("--force"),
-    allowMonthStart: args.includes("--allow-month-start"),
-  });
+  const options = parsePriceSyncArgs(process.argv.slice(2));
+  const summary = await runPriceJob(db, { apiKey, ...options });
 
   if (summary.stopReason) process.exitCode = 1;
 }

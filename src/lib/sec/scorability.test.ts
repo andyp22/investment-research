@@ -26,6 +26,24 @@ describe("assessScorability", () => {
     expect(result.newestPeriodEnd).toBe("2025-12-31");
   });
 
+  it("lists every error code of an unusable newest record, comma and space apart, and no warnings", () => {
+    const result = assessScorability([
+      good("2024-12-31"),
+      {
+        periodEnd: "2025-12-31",
+        usable: false,
+        issues: [
+          { level: "error", code: "MISSING_TOTAL_ASSETS", message: "a" },
+          { level: "warn", code: "SHARES_JUMP", message: "b" },
+          { level: "error", code: "REVENUE_JUMP", message: "c" },
+        ],
+      },
+    ]);
+    expect(result.reason).toBe(
+      "Newest annual record (2025-12-31) is unusable: MISSING_TOTAL_ASSETS, REVENUE_JUMP.",
+    );
+  });
+
   it("treats no records as not scorable, not as an error", () => {
     const result = assessScorability([]);
     expect(result.status).toBe("no_records");

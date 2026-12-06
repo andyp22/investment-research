@@ -107,6 +107,15 @@ export async function runPriceJob(
   db: Db,
   options: PriceJobOptions,
 ): Promise<PriceJobSummary> {
+  // NaN or Infinity would make every "requested >= maxRequests" test false: no limit at all.
+  if (
+    options.maxRequests !== undefined &&
+    (!Number.isInteger(options.maxRequests) || options.maxRequests < 0)
+  ) {
+    throw new Error(
+      `maxRequests must be a whole number of 0 or more, got ${options.maxRequests}.`,
+    );
+  }
   const log = options.log ?? console.log;
   const sleep =
     options.sleep ??
@@ -286,6 +295,15 @@ export async function runPriceJob(
     }
     if (!canFetchSymbol(symbol, liveEntries, fetchMonth)) {
       summary.budgetSkipped.push(symbol);
+      if (symbol === BENCHMARK_SYMBOL) {
+        // No SPY means no target date, so skipping and stale checks would be blind. Stop instead.
+        summary.stopReason = "BENCHMARK_OVER_BUDGET";
+        log(
+          `WARNING: ${BENCHMARK_SYMBOL} does not fit under the ${TIINGO_SYMBOL_CAP}-symbol monthly cap. ` +
+            "Stopping the run: without SPY there is no target date. Free a slot or wait for the next month.",
+        );
+        break;
+      }
       continue;
     }
 

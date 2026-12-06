@@ -128,7 +128,12 @@ export function buildFetchQueue(
   };
 }
 
-export type StopReason = "RATE_LIMITED" | "AUTH_ERROR" | "TOO_MANY_ERRORS";
+export type StopReason =
+  | "RATE_LIMITED"
+  | "AUTH_ERROR"
+  | "TOO_MANY_ERRORS"
+  /** SPY would be a symbol over the monthly cap. Without SPY there is no target date. */
+  | "BENCHMARK_OVER_BUDGET";
 
 /**
  * A 429 means our throttle is wrong, so we stop at once instead of sending more.

@@ -118,6 +118,59 @@ docker compose exec -T db pg_restore -U app -d investment --no-owner < "$dump_fi
 
 Do not run `pnpm run db:push` first, because the dump already contains the schema. Then re-create the read-only role (installation step 5) and run `pnpm tsx --env-file=.env.local scripts/db-counts.ts` to check the counts. `pnpm run db:reset` runs a backup before it wipes anything.
 
+## Testing
+
+Tests are written test first. Every test must be able to fail, and a bug claim needs a failing test as proof.
+
+| Command | What it runs | Needs Docker |
+| --- | --- | --- |
+| `pnpm test` | Unit tests. Skips `*.integration.test.ts`. | No |
+| `pnpm verify` | Unit tests and the typecheck. | No |
+| `pnpm test:coverage` | Unit tests with a coverage report for `src/lib`. HTML is in `coverage/`. | No |
+| `pnpm test:integration` | Integration tests against the test database. | Yes |
+
+### The test database
+
+Integration tests need a real Postgres, because the code under test uses transactions, upserts and constraints. They run against a second, throwaway database. They never touch the real one.
+
+| | Real database | Test database |
+| --- | --- | --- |
+| Docker service | `db` | `db-test` (profile `test`) |
+| Host port | 5432 | 5433 |
+| Database name | `investment` | `investment_test` |
+| Data | Docker volume `pgdata` | In memory only. It is gone when the container stops. |
+| Connection | `DATABASE_URL` in `.env.local` | `postgres://app:localdev@localhost:5433/investment_test`, or `TEST_DATABASE_URL` |
+
+**Use it:**
+
+```bash
+pnpm test:db:up         # start the container and wait until it is healthy
+pnpm test:db:push       # create the tables (run again after a schema change)
+pnpm test:integration   # run the integration tests
+pnpm test:db:down       # stop and remove the container
+```
+
+The container is not started by `docker compose up`, and `pnpm run db:reset` does not touch it. A restart or `test:db:down` empties it, so run `test:db:push` again after `test:db:up`.
+
+**Write an integration test:** name the file `something.integration.test.ts`, next to the code it tests.
+
+```ts
+import { afterAll, beforeEach } from "vitest";
+import { connectTestDb } from "../db/test-db";
+
+const testDb = connectTestDb();   // testDb.db is a Drizzle client, testDb.pool is the pg pool
+beforeEach(() => testDb.reset()); // empties every table and restarts the id counters
+afterAll(() => testDb.close());
+```
+
+Code under test that imports `src/lib/db` (for example `asof-db.ts` and `snapshot-db.ts`) works as is: during `pnpm test:integration` the config sets `DATABASE_URL` to the test database, so those modules cannot reach the real one. Seed rows through `testDb.db` and call the real functions. `src/lib/sec/asof-db.integration.test.ts` is an example of this.
+
+Each test starts with empty tables, so insert the rows the test needs. Integration test files run one at a time because they share one database. `src/lib/db/test-db.integration.test.ts` is a working example.
+
+**Safety:** `connectTestDb()` and `drizzle.test.config.ts` call `assertSafeTestDatabaseUrl` (`src/lib/db/test-db-guard.ts`) before they connect. It refuses a host that is not local, the same server and port as `DATABASE_URL`, and any database name that does not end in `_test`. The test database config never reads `.env.local`. Do not point `TEST_DATABASE_URL` at the real database: the tests would wipe it, and the guard exists to stop that.
+
+**Not covered:** a production-sized dataset. The test database holds only what a test inserts.
+
 ## Dependencies
 
 Runtime:
@@ -136,7 +189,7 @@ Development:
 | Package | Use |
 | --- | --- |
 | typescript, @types/* | Types |
-| vitest | Tests |
+| vitest, @vitest/coverage-v8 | Tests and coverage |
 | tsx | Run scripts |
 | drizzle-kit | Schema push |
 | eslint, eslint-config-next | Linting |
@@ -145,6 +198,7 @@ Development:
 
 ## Documentation
 
+- [Testing](#testing): test commands and the test database (above)
 - [docs/handoff.md](docs/handoff.md): current state and next work
 - [docs/architecture.md](docs/architecture.md): code layout, data model, design rules
 - [docs/roadmap.md](docs/roadmap.md): goal and plan

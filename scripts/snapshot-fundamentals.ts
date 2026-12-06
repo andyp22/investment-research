@@ -20,71 +20,19 @@ import {
   compareForDisplay,
   FUNDAMENTALS_METHODOLOGY_VERSION,
   IMPROVEMENT_METHOD,
-  type RankingParameters,
 } from "../src/lib/scoring/ranking";
+import {
+  binLabel,
+  countBy,
+  legacyOverall,
+  parseSnapshotArgs,
+  resolution,
+} from "../src/lib/scoring/snapshot-report";
 import {
   buildFundamentalsSnapshots,
   saveSnapshots,
   type SnapshotEntry,
 } from "../src/lib/scoring/snapshot-db";
-
-const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-
-const countBy = (items: string[]): Record<string, number> => {
-  const counts: Record<string, number> = {};
-  for (const item of items) counts[item] = (counts[item] ?? 0) + 1;
-  return Object.fromEntries(
-    Object.entries(counts).sort((first, second) => second[1] - first[1]),
-  );
-};
-
-/**
- * The fundamentals-1 overall score (binary trend pass share, no leverage-gate rule), only to compare the two
- * versions side by side. Null for a company fundamentals-1 would not have ranked.
- */
-function legacyOverall(
-  entry: SnapshotEntry,
-  parameters: RankingParameters,
-): number | null {
-  const result = entry.result;
-  if (!result.scored) return null;
-  if (
-    result.failedGates.length > 0 ||
-    result.uncheckedGates.length > parameters.maxUncheckedGates
-  ) {
-    return null;
-  }
-  const { passedCount, computableCount } = result.piotroski.score;
-  if (computableCount < parameters.minPiotroskiComputable) return null;
-  const computable = result.improvement.filter(
-    (signal) => signal.status !== "not_computable",
-  );
-  if (computable.length < parameters.minImprovementComputable) return null;
-  const quality = (100 * passedCount) / computableCount;
-  const improvement =
-    (100 * computable.filter((signal) => signal.status === "pass").length) /
-    computable.length;
-  return (
-    (parameters.qualityWeight * quality +
-      parameters.improvementWeight * improvement) /
-    (parameters.qualityWeight + parameters.improvementWeight)
-  );
-}
-
-function resolution(label: string, scores: number[]) {
-  const counts = new Map<string, number>();
-  for (const value of scores)
-    counts.set(value.toFixed(6), (counts.get(value.toFixed(6)) ?? 0) + 1);
-  const top = Math.max(...scores);
-  return {
-    version: label,
-    candidates: scores.length,
-    distinctScores: counts.size,
-    topScore: Number(top.toFixed(1)),
-    companiesAtTopScore: counts.get(top.toFixed(6)) ?? 0,
-    largestTie: Math.max(...counts.values()),
-  };
-}
 
 function summaryRow(entry: SnapshotEntry) {
   const result = entry.result;
@@ -116,14 +64,11 @@ function summaryRow(entry: SnapshotEntry) {
 }
 
 async function main(): Promise<void> {
-  const args = process.argv.slice(2);
   const today = new Date().toISOString().slice(0, 10);
-  const asOf = args.find((argument) => DATE_PATTERN.test(argument)) ?? today;
-  const option = (name: string): string | undefined =>
-    args.find((argument) => argument.startsWith(`--${name}=`))?.split("=")[1];
-  const universe = option("universe") ?? "sp500";
-  const tagPolicy = args.includes("--strict") ? "strict" : "fallback";
-  const write = args.includes("--write");
+  const { asOf, universe, tagPolicy, write } = parseSnapshotArgs(
+    process.argv.slice(2),
+    today,
+  );
 
   console.log(
     `Fundamentals snapshot, methodology ${FUNDAMENTALS_METHODOLOGY_VERSION}, as-of ${asOf}, universe ${universe}, ${tagPolicy} tags (${write ? "WRITING" : "dry run"}).`,
@@ -178,11 +123,7 @@ async function main(): Promise<void> {
   console.log("\nCandidates by overall score (bins of 10):");
   console.table(
     countBy(
-      candidates.map((entry) => {
-        const overall = entry.score.overallScore!;
-        const bin = Math.min(90, Math.floor(overall / 10) * 10);
-        return `${String(bin).padStart(2, "0")}-${bin === 90 ? 100 : bin + 9}`;
-      }),
+      candidates.map((entry) => binLabel(entry.score.overallScore!)),
     ),
   );
   // How many trend percentiles each company has: what a higher minimumImprovementComputable would affect.

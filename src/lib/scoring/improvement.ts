@@ -47,7 +47,10 @@ interface TrendOptions {
   fieldsUsed: NumericField[];
   metric: (record: AnnualRecord) => number | null;
   direction: "higher" | "lower";
-  /** Report the change as newest / oldest - 1 instead of newest - oldest. Needs a positive oldest value. */
+  /**
+   * Report the change as newest / oldest - 1 instead of newest - oldest. The metric must return null
+   * for a value that is not positive, because that is what keeps the division safe.
+   */
   relativeChange?: boolean;
 }
 
@@ -69,11 +72,7 @@ function trendSignal(
   }
   const oldestValue = metric(windowRecords[0]!);
   const newestValue = metric(windowRecords[windowRecords.length - 1]!);
-  if (
-    oldestValue === null ||
-    newestValue === null ||
-    (relativeChange && oldestValue <= 0)
-  ) {
+  if (oldestValue === null || newestValue === null) {
     return {
       name,
       status: "not_computable",

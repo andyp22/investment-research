@@ -4,6 +4,9 @@
  * Columns are found by header name, so column order does not matter.
  * Required: date, close, divCash, splitFactor. All other columns are optional.
  * A bad value in a required column throws. We never store a guessed value.
+ * A date that does not exist (2024-02-30) or appears twice also throws: one bar per day, and a
+ * repeated date would break the batched upsert later. Line numbers in errors are the line numbers
+ * of the text, blank lines included.
  */
 
 export interface TiingoBar {
@@ -39,6 +42,13 @@ function parseRequiredNumber(
   return value;
 }
 
+/** True for a real calendar date written as YYYY-MM-DD. */
+function isRealDate(date: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const parsed = new Date(`${date}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
+}
+
 function parseOptionalNumber(cell: string | undefined): number | null {
   if (cell === undefined || cell.trim() === "") return null;
   const value = Number(cell);
@@ -47,8 +57,13 @@ function parseOptionalNumber(cell: string | undefined): number | null {
 
 /** Returns bars sorted oldest first. Empty text gives an empty list. */
 export function parseTiingoDailyCsv(text: string): TiingoBar[] {
-  const lines = text.split(/\r?\n/).filter((line) => line.trim() !== "");
-  if (lines.length === 0) return [];
+  // Keep each line's position in the text, so an error points at the right line.
+  const numberedLines = text
+    .split(/\r?\n/)
+    .map((line, index) => ({ line, lineNumber: index + 1 }))
+    .filter(({ line }) => line.trim() !== "");
+  if (numberedLines.length === 0) return [];
+  const lines = numberedLines.map(({ line }) => line);
 
   const headerNames = lines[0]!
     .split(",")
@@ -72,15 +87,19 @@ export function parseTiingoDailyCsv(text: string): TiingoBar[] {
   const adjCloseIndex = headerNames.indexOf("adjclose");
 
   const bars: TiingoBar[] = [];
-  lines.slice(1).forEach((line, lineOffset) => {
-    const lineNumber = lineOffset + 2;
+  const seenDates = new Set<string>();
+  numberedLines.slice(1).forEach(({ line, lineNumber }) => {
     const cells = line.split(",");
     const date = (cells[dateIndex] ?? "").trim().slice(0, 10);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    if (!isRealDate(date)) {
       throw new Error(
         `Tiingo CSV line ${lineNumber}: bad date "${cells[dateIndex] ?? ""}"`,
       );
     }
+    if (seenDates.has(date)) {
+      throw new Error(`Tiingo CSV line ${lineNumber}: duplicate date ${date}`);
+    }
+    seenDates.add(date);
     const volume = parseOptionalNumber(cells[volumeIndex]);
     bars.push({
       date,

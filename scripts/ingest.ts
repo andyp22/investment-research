@@ -6,9 +6,10 @@ import {
   ingestCompanyFacts,
   listUniverseCompanies,
 } from "../src/lib/ingest/facts";
+import { parseFactsArgs, selectStaleCompanies } from "../src/lib/cli/ingest-args";
 import { parseUniverseCsv } from "../src/lib/ingest/sp500-csv";
 import { ingestUniverse } from "../src/lib/ingest/universe";
-import { SecClient, normalizeTicker } from "../src/lib/sec";
+import { SecClient } from "../src/lib/sec";
 
 const USAGE = `Usage:
   npm run ingest -- universe [path/to/sp500.csv]     Load the S&P 500 list (default data/sp500.csv)
@@ -46,38 +47,30 @@ async function main() {
   }
 
   if (cmd === "facts") {
-    const force = args.includes("--force");
-    const maxAgeArg = args.find((a) => a.startsWith("--max-age-days="));
-    const maxAgeDays = maxAgeArg ? Number(maxAgeArg.split("=")[1]) : 7;
-    const tickers = args
-      .filter((a) => !a.startsWith("--"))
-      .map(normalizeTicker);
+    const { all: refreshAll, force, maxAgeDays, tickers } = parseFactsArgs(args);
 
     let targets;
-    if (args.includes("--all")) {
+    if (refreshAll) {
       const all = await listUniverseCompanies(db);
-      const cutoff = Date.now() - maxAgeDays * 86_400_000;
-      targets = all.filter(
-        (c) => force || !c.lastFetchedAt || c.lastFetchedAt.getTime() < cutoff,
-      );
+      targets = selectStaleCompanies(all, { force, maxAgeDays, now: Date.now() });
       console.log(
         `${targets.length} of ${all.length} companies need a refresh`,
       );
     } else if (tickers.length > 0) {
       targets = [];
-      for (const t of tickers) {
-        const [c] = await db
+      for (const ticker of tickers) {
+        const [company] = await db
           .select({
             id: companies.id,
             cik: companies.cik,
             ticker: companies.ticker,
           })
           .from(companies)
-          .where(eq(companies.ticker, t));
-        if (c) targets.push(c);
+          .where(eq(companies.ticker, ticker));
+        if (company) targets.push(company);
         else
           console.log(
-            `${t}: not in companies table (run the universe step first)`,
+            `${ticker}: not in companies table (run the universe step first)`,
           );
       }
     } else {

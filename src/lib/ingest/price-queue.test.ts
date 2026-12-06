@@ -165,6 +165,42 @@ describe("buildFetchQueue", () => {
     expect(result.likelyDelisted).toEqual(["AES"]);
   });
 
+  it("asks again at exactly 7 days, and not a moment earlier", () => {
+    const flagged = (daysSinceAttempt: number) =>
+      buildFetchQueue(
+        [entry("AES", "2026-12-02", { lastAttemptAt: daysAgo(daysSinceAttempt), lastOutcome: "ok" })],
+        targetDate,
+        now,
+      );
+    expect(flagged(7).queue).toEqual(["AES"]);
+    expect(flagged(6.99).queue).toEqual([]);
+    expect(flagged(7.01).queue).toEqual(["AES"]);
+    expect(flagged(6.99).likelyDelisted).toEqual(["AES"]);
+  });
+
+  it("asks for a likely delisted symbol that was never attempted", () => {
+    const result = buildFetchQueue(
+      [entry("AES", "2026-12-02", { lastAttemptAt: null, lastOutcome: "ok" })],
+      targetDate,
+      now,
+    );
+    expect(result.queue).toEqual(["AES"]);
+    expect(result.likelyDelisted).toEqual(["AES"]);
+  });
+
+  it("lists likely delisted symbols in alphabetical order, whatever order they came in", () => {
+    const result = buildFetchQueue(
+      [
+        entry("ZZZ", "2026-12-02", { lastAttemptAt: daysAgo(1), lastOutcome: "ok" }),
+        entry("AES", "2026-12-02", { lastAttemptAt: daysAgo(1), lastOutcome: "ok" }),
+        entry("MMM", "2026-12-02", { lastAttemptAt: daysAgo(1), lastOutcome: "ok" }),
+      ],
+      targetDate,
+      now,
+    );
+    expect(result.likelyDelisted).toEqual(["AES", "MMM", "ZZZ"]);
+  });
+
   it("flags nothing and skips nothing when the target is unknown", () => {
     const result = buildFetchQueue(
       [

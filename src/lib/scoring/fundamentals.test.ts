@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AnnualRecord, Provenance } from "../sec/types";
-import { computeFundamentals, peerObservation } from "./fundamentals";
+import { CARRIED_WARNING_CODES, computeFundamentals, peerObservation } from "./fundamentals";
 import type { PeerBenchmarks } from "./peers";
 import { makeRecord } from "./test-records";
 
@@ -239,6 +239,46 @@ describe("computeFundamentals", () => {
     ]);
   });
 
+  it("names exactly four warning codes to carry", () => {
+    expect([...CARRIED_WARNING_CODES].sort()).toEqual([
+      "LIABILITIES_DERIVED",
+      "SHARES_JUMP",
+      "TAG_GAP",
+      "TAG_SWITCH",
+    ]);
+  });
+
+  it("carries every one of them from the newest record, sorted, and nothing else", () => {
+    const records = series();
+    for (const code of ["TAG_SWITCH", "SHARES_JUMP", "TAG_GAP", "LIABILITIES_DERIVED", "REVENUE_JUMP"]) {
+      records[2]!.issues.push({ level: "warn", code, message: "test" });
+    }
+    const result = computeFundamentals("industrial", records, options);
+    expect(result.scored && result.carriedWarnings).toEqual([
+      "LIABILITIES_DERIVED",
+      "SHARES_JUMP",
+      "TAG_GAP",
+      "TAG_SWITCH",
+    ]);
+  });
+
+  it("does not carry a warning that is only on an older record", () => {
+    const records = series();
+    records[0]!.issues.push({ level: "warn", code: "TAG_GAP", message: "test" });
+    records[1]!.issues.push({ level: "warn", code: "SHARES_JUMP", message: "test" });
+    const result = computeFundamentals("industrial", records, options);
+    expect(result.scored && result.carriedWarnings).toEqual([]);
+  });
+
+  it("keeps a failed gate and an unchecked gate in their own lists when both occur", () => {
+    const records = series();
+    records[2]!.operatingCashFlow = -5; // fails operating_cash_flow_positive
+    records[2]!.interestExpense = null; // leaves interest_coverage unchecked
+    const result = computeFundamentals("industrial", records, options);
+    expect(result.scored && result.failedGates).toEqual(["operating_cash_flow_positive"]);
+    expect(result.scored && result.uncheckedGates).toEqual(["interest_coverage"]);
+  });
+
   it("takes the latest first-public date across every record used, including a restated prior year", () => {
     const records = series();
     records[2]!.provenance.netIncome = filedOn("2026-02-10");
@@ -246,6 +286,70 @@ describe("computeFundamentals", () => {
     records[1]!.provenance.totalAssets = filedOn("2026-04-01");
     const result = computeFundamentals("industrial", records, options);
     expect(result.scored && result.inputsFirstPublicOn).toBe("2026-04-01");
+  });
+});
+
+describe("computeFundamentals: which inputs set inputsFirstPublicOn", () => {
+  // retainedEarnings is read only by Altman Z' (informational); interestExpense only by the safety gates.
+  it("counts an input that only the informational Altman Z' reads", () => {
+    const records = series();
+    records[2]!.provenance.retainedEarnings = filedOn("2026-05-01");
+    const result = computeFundamentals("industrial", records, options);
+    expect(result.scored && result.inputsFirstPublicOn).toBe("2026-05-01");
+  });
+
+  it("counts an input that only the safety gates read", () => {
+    const records = series();
+    records[2]!.provenance.interestExpense = filedOn("2026-06-01");
+    const result = computeFundamentals("industrial", records, options);
+    expect(result.scored && result.inputsFirstPublicOn).toBe("2026-06-01");
+  });
+
+  it("is null when no input has a first-public date", () => {
+    const result = computeFundamentals("industrial", series(), options);
+    expect(result.scored && result.inputsFirstPublicOn).toBeNull();
+  });
+
+  const fourYears = (): AnnualRecord[] => {
+    const records = series();
+    const oldest = { ...makeRecord({}, true, "2022-12-31"), ...records[0]!, periodEnd: "2022-12-31", year: 2022 };
+    return [oldest, ...records];
+  };
+
+  it("counts the oldest record of the trend window", () => {
+    const records = series();
+    records[0]!.provenance.revenue = filedOn("2026-07-01");
+    const result = computeFundamentals("industrial", records, options);
+    expect(result.scored && result.inputsFirstPublicOn).toBe("2026-07-01");
+  });
+
+  it("ignores a record older than the window: it feeds no score", () => {
+    const records = fourYears();
+    records[0]!.provenance = { revenue: filedOn("2026-08-01") };
+    const result = computeFundamentals("industrial", records, options);
+    expect(result.scored && result.inputsFirstPublicOn).toBeNull();
+  });
+
+  it("uses the window it is given: a longer window brings that older record in", () => {
+    const records = fourYears();
+    records[0]!.provenance = { revenue: filedOn("2026-08-01") };
+    const result = computeFundamentals("industrial", records, { ...options, trendWindowYears: 4 });
+    expect(result.scored && result.inputsFirstPublicOn).toBe("2026-08-01");
+  });
+
+  it("builds the trend signals over the window it is given", () => {
+    const records = fourYears();
+    const rules = (window?: number) => {
+      const result = computeFundamentals("industrial", records, window ? { ...options, trendWindowYears: window } : options);
+      return result.scored ? result.improvement[0]!.rule : "";
+    };
+    expect(rules()).toContain("2 year(s) earlier");
+    expect(rules(4)).toContain("3 year(s) earlier");
+    expect(rules(2)).toContain("1 year(s) earlier");
+  });
+
+  it("refuses a window under 2 years", () => {
+    expect(() => computeFundamentals("industrial", series(), { ...options, trendWindowYears: 1 })).toThrow(RangeError);
   });
 });
 
