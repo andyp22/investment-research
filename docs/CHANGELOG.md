@@ -17,6 +17,7 @@ One line per finished item, newest first. Add a line when something graduates ou
 - `backup-db.sh` now compares the dump target's `system_identifier` with the app connection's (`scripts/db-identity.ts`) and refuses on mismatch; the manifest records the identity.
 - Restore of backup 233110 into a scratch cluster matched 8 table counts, 24 indexes, 10 foreign keys and the price sum [verified]. README now says to create `readonly_app` before a restore into a new cluster.
 - Fixed the senior-developer review findings, test first (issues 42 and 44, both proven by running them first): the test-database guard now refuses any URL with a query string (`?port=` and `?host=` overrode the checked host and port), and `corporate-actions.ts` no longer records a 1-for-1 split row, or hides a large dividend, for a factor between 1.0001 and 1.00010001. Unit tests 972, integration tests 123 [verified].
+- Fixed issues 43 and 45, test first: the test-database guard now always refuses port 5432 (`PRODUCTION_PORT`, checked against `docker-compose.yml` by a unit test) and treats `localhost`, `127.0.0.1` and `[::1]` as one host; `backup-db.sh` now refuses before any dump when `companies` or `price_daily` has 0 rows or the count fails. README and the CLAUDE.md reset line updated. Unit tests 985, integration tests 123 [verified]. The backup check was only tested against stubbed docker and pnpm, not a real database.
 
 ## 2026-12-05
 

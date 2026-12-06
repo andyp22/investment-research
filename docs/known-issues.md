@@ -83,14 +83,10 @@ Tags: `[verified]` checked in data or code, `[inferred]` reasoned but not checke
 
 **41. Redundant line in `fundamentals.ts`.** It adds the prior record to the "records used" set, but the prior record is always inside the trend window `[verified by mutation testing: equivalent mutant]`. Impact: none. Status: low priority. Next: remove it when the file is next edited.
 
-**43. The test-database guard's same-server check rarely has anything to compare.** `DATABASE_URL` lives only in `.env.local`, which the vitest configs do not load, so normally only the local-host and `_test` checks apply. The host comparison is literal (`localhost:5432` and `127.0.0.1:5432` differ). The README safety paragraph overstates it. Fix: always refuse port 5432, or treat the loopback names as one host; then reword the README.
-
-**45. The backup identity guard cannot see two stale engines.** If both the app connection and `docker compose exec` reach the same stale engine, the identities match and an empty copy is backed up. Idea: also refuse when `companies` or `price_daily` has 0 rows, the signature of the 2026-12-05 incident.
-
 **46. The backup's identity query has no friendly failure.** In `scripts/backup-db.sh` the `psql` call that reads the dump target's `system_identifier` has no `|| fail`. If it fails, `set -e` exits with psql's status and no "No backup was made." message. The row-count check added for issue 45 does have one. Fix: add `|| fail`, test first (a stub status variable for the identity query).
 
-**47. The backup counts `price_daily` rows twice.** The empty-database check (issue 45) and the manifest both run `count(*)` on about 2 million rows. It costs under a second, so low priority. Option: `select exists(select 1 from price_daily)` for the check.
+**47. The backup counts `price_daily` rows twice.** The empty-database check (issue 45) and the manifest both run `count(*)` on about 2 million rows. It costs under a second [inferred], so low priority. Option: `select exists(select 1 from price_daily)` for the check.
 
 ## Closed (stubs; see `CHANGELOG.md`)
 
-2, 6, 7, 12, 18 (large dividends are `review` rows, 2026-12-03), 20, 22 (cross-check), 23, 25 (decisions), 27 (CSV header fix), 42 and 44 (2026-12-06).
+2, 6, 7, 12, 18 (large dividends are `review` rows, 2026-12-03), 20, 22 (cross-check), 23, 25 (decisions), 27 (CSV header fix), 42, 43, 44 and 45 (2026-12-06).
