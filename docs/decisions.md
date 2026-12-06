@@ -58,3 +58,16 @@ Dates are when the decision was recorded in the old CONTEXT.md. "Author" means a
 - **At least 3 of the 4 trend percentiles required.** Owner, 2026-12-01 (raised from 2). Removes APA, DHI, LEN, LHX, NVR, PCAR, TXT from the candidates; they keep snapshot rows with INSUFFICIENT_IMPROVEMENT.
 - **Snapshots are upserted per (company, as-of date, methodology version).** Bump `FUNDAMENTALS_METHODOLOGY_VERSION` when anything changes.
 - **All thresholds and weights are the author's choices and unvalidated** (coverage 3, debt/assets 0.6, 0.5 x median rules, 50/50 weights, minimums). Forward-test before relying on them.
+
+## Valuation and validation (decided 2026-12-06)
+
+Source: `investment-expert` agent review of 2026-12-06. The written report was not kept; the owner chose to drop it.
+
+- **"Short" holding period is 3 months.** Owner, 2026-12-06. The time stop is 3 months. The 3 month forward return is the primary test result; 1 and 6 months are secondary.
+- **Add the cover-page share count.** Owner agreed, 2026-12-06. Field `dei:EntityCommonStockSharesOutstanding` from 10-K and 10-Q filings, stored as a new field with value, cover date, filed date and form. It does not replace `sharesOutstanding`. Sum share classes. Adjust for splits after the cover date using `corporate_actions`. Use only filings filed on or before the as-of date. This is a narrow exception to the 10-K-only extractor rule. Cross-check against the existing field and flag disagreements. Not built yet.
+- **No trailing-twelve-month values in 3b.** Owner agreed, 2026-12-06. 3b uses annual flows and shows the age of the data on each row; flag or exclude data older than about 15 months. TTM from 10-Qs is a later `valuation-2`, to compare against `valuation-1` in the forward log. Cash and debt from the latest 10-Q are decided separately, below.
+- **The forward-test log moves ahead of the UI.** Owner, 2026-12-06. See roadmap session 3c.
+- **Cash and debt may come from the latest 10-Q.** Owner, 2026-12-06. Point-in-time balance-sheet items only (cash, debt); no differencing. Use filings filed on or before the as-of date. Second narrow exception to the 10-K-only rule (`annual.ts` `isAnnualFact()`, `architecture.md`). EV will combine these point-in-time 10-Q values with annual EBIT. This is an owner-approved exception to the data rule "never mix quarterly and annual values": the rule still bars mixing flows (EBIT, cash flow), and a point-in-time balance is not a flow. State it in the 3b methodology notes. CLAUDE.md wording is unchanged; the owner may want it reworded. Not built yet.
+- **`no_dilution` waits for the cover-page share count.** Owner agreed to the author's suggestion, 2026-12-06 (issue 33). Build it on that count after the field exists, not on the current tags.
+- **GICS is preferred over SIC for routing.** Owner, 2026-12-06 (issue 38). A company whose GICS sector is not Financials or Real Estate goes to the industrial scan even if its SIC is 6xxx. The code does the opposite today; fix test first.
+- **Issue 37 stays open.** Owner, 2026-12-06: `toSplitFraction` tolerance is left as is.
