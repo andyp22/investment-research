@@ -1,4 +1,4 @@
-import { toSplitFraction } from "./split-fraction";
+import { SPLIT_RELATIVE_TOLERANCE, toSplitFraction } from "./split-fraction";
 
 /**
  * Turn Tiingo daily bars into corporate actions. Pure: no DB, no network.
@@ -46,7 +46,17 @@ export type ClassifiedAction =
       detail: string;
     };
 
-const FACTOR_IS_ONE_TOLERANCE = 1e-9;
+/**
+ * A factor this close to 1 is "no split". It is the same tolerance `toSplitFraction` uses, so a factor
+ * that would read as 1-for-1 never becomes a meaningless 1-for-1 split row.
+ */
+const FACTOR_IS_ONE_TOLERANCE = SPLIT_RELATIVE_TOLERANCE;
+
+/**
+ * A move of exactly -45% computes as -0.44999999999999996 (55 / 100 - 1). Without a tolerance the
+ * threshold itself would be missed, and two-decimal prices do land on it.
+ */
+const MOVE_THRESHOLD_TOLERANCE = 1e-9;
 
 /** Bars must be sorted oldest first. */
 export function classifyCorporateActions(
@@ -59,10 +69,16 @@ export function classifyCorporateActions(
   for (let barIndex = 0; barIndex < bars.length; barIndex++) {
     const bar = bars[barIndex]!;
     const previousBar = barIndex > 0 ? bars[barIndex - 1] : undefined;
-    const hasSplit = Math.abs(bar.splitFactor - 1) > FACTOR_IS_ONE_TOLERANCE;
+    const looksLikeSplit =
+      Math.abs(bar.splitFactor - 1) > FACTOR_IS_ONE_TOLERANCE;
+    const fraction = looksLikeSplit ? toSplitFraction(bar.splitFactor) : null;
+    // The test above is absolute but toSplitFraction judges by relative error, so a factor just over
+    // 1.0001 can still read as 1-for-1. That is no split: no row, and the day is not a split day.
+    const readsAsOneForOne =
+      fraction !== null && fraction.numerator === fraction.denominator;
+    const hasSplit = looksLikeSplit && !readsAsOneForOne;
 
     if (hasSplit) {
-      const fraction = toSplitFraction(bar.splitFactor);
       if (fraction) {
         actions.push({ kind: "split", exDate: bar.date, ...fraction });
       } else {
@@ -135,7 +151,10 @@ export function findUnexplainedMoves(
     const previousBar = bars[barIndex - 1]!;
     if (previousBar.close <= 0 || explainedDates.has(bar.date)) continue;
     const change = bar.close / previousBar.close - 1;
-    if (change <= dropThreshold || change >= riseThreshold) {
+    if (
+      change <= dropThreshold + MOVE_THRESHOLD_TOLERANCE ||
+      change >= riseThreshold - MOVE_THRESHOLD_TOLERANCE
+    ) {
       moves.push({
         date: bar.date,
         previousClose: previousBar.close,

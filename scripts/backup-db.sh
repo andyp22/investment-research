@@ -50,6 +50,18 @@ if ! run_in_database pg_isready -U "$database_user" -d "$database_name" >/dev/nu
   fail "Database is not ready. Run 'docker compose ps' and check POSTGRES_SERVICE."
 fi
 
+# The dump must come from the database the app uses. 'docker compose exec' goes to whichever Docker
+# engine this shell reaches, and WSL can have two (native dockerd and Docker Desktop). On 2026-12-05
+# that silently backed up an empty copy. Compare the server identity both ways and refuse on mismatch.
+dump_server_id="$(run_in_database psql -U "$database_user" -d "$database_name" -tAc \
+  "select system_identifier from pg_control_system()" | tr -d '\r[:space:]')"
+app_server_id="$(pnpm --silent tsx --env-file=.env.local scripts/db-identity.ts | tr -d '\r[:space:]')" \
+  || fail "Could not read the app database identity (scripts/db-identity.ts)."
+if [ -z "$dump_server_id" ] || [ "$dump_server_id" != "$app_server_id" ]; then
+  fail "Dump target (server $dump_server_id) is not the app database (server $app_server_id). \
+Check which Docker engine 'docker compose' reaches. No backup was made."
+fi
+
 mkdir -p "$backup_directory"
 
 # 1. Full dump. Write to a temporary name so a failed run leaves no false backup.
@@ -80,6 +92,7 @@ mv "$snapshots_path.partial" "$snapshots_path"
 {
   echo "Backup time: $timestamp"
   echo "Database: $database_name"
+  echo "Server system_identifier: $dump_server_id"
   for table_name in companies universe_members sec_facts sec_fetch_state \
     price_daily corporate_actions analysis_snapshots positions; do
     row_count="$(run_in_database psql -U "$database_user" -d "$database_name" \

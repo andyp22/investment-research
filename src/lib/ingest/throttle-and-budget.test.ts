@@ -12,6 +12,7 @@ import {
   symbolBudget,
   symbolsCountedInMonth,
   type FetchStateEntry,
+  TIINGO_SYMBOL_CAP,
 } from "./symbol-budget";
 
 const ONE_MINUTE_MS = 60_000;
@@ -108,6 +109,11 @@ describe("classifyFetchOutcome", () => {
     expect(classifyFetchOutcome(401, 0).outcome).toBe("auth_error");
   });
 
+  it("does not count a 403 either: it is an auth error like a 401", () => {
+    expect(classifyFetchOutcome(403, 0)).toEqual({ outcome: "auth_error", countsTowardCap: false });
+    expect(classifyFetchOutcome(401, 0)).toEqual({ outcome: "auth_error", countsTowardCap: false });
+  });
+
   it("counts unknown failures, to stay on the safe side", () => {
     expect(classifyFetchOutcome(500, 0)).toEqual({
       outcome: "error",
@@ -151,6 +157,21 @@ describe("symbol budget", () => {
       cap: 5,
       remaining: 3,
     });
+  });
+
+  it("never reports a negative remaining budget when the month is already over the cap", () => {
+    expect(symbolBudget(entries, "2026-12", 1)).toEqual({ counted: 2, cap: 1, remaining: 0 });
+  });
+
+  it("defaults to the Tiingo cap of 500 symbols a month", () => {
+    expect(TIINGO_SYMBOL_CAP).toBe(500);
+    const many = Array.from({ length: 499 }, (_, index) => entry(`S${index}`, "2026-12"));
+    expect(symbolBudget(many, "2026-12")).toEqual({ counted: 499, cap: 500, remaining: 1 });
+    expect(canFetchSymbol("NEW", many, "2026-12")).toBe(true);
+    const full = [...many, entry("S499", "2026-12")];
+    expect(symbolBudget(full, "2026-12").remaining).toBe(0);
+    expect(canFetchSymbol("NEW", full, "2026-12")).toBe(false);
+    expect(canFetchSymbol("S0", full, "2026-12")).toBe(true);
   });
 
   it("allows a symbol that already counts, even at the cap", () => {

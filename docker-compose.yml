@@ -9,5 +9,23 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+  # Throwaway database for integration tests. Port 5433, data in memory only.
+  # Started on request: `pnpm test:db:up`. The `test` profile keeps it out of `docker compose up`.
+  db-test:
+    image: postgres:17
+    profiles: ["test"]
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: localdev
+      POSTGRES_DB: investment_test
+    ports:
+      - "5433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d investment_test"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
 volumes:
   pgdata:
