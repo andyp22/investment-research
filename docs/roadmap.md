@@ -16,7 +16,7 @@ This is a research tool, not advice. Benchmark everything against SPY. Free data
 ## Suggested sessions (one chat each)
 
 1. **DONE:** As-of extractor refactor, price-source spike (1b), universe-wide as-of report (1c).
-2. **Price and corporate-action ingestion. DONE 2026-12-03** (nightly schedule remains; see "What can start now").
+2. **Price and corporate-action ingestion. DONE 2026-12-03** (nightly job scheduled 2026-12-05; first weekday nights still to check).
 3. **Scoring pipeline.**
    - 3a. Fundamentals only: **DONE 2026-12-01**, apart from verifying the first stored snapshot.
    - 3b. Valuation, momentum inputs and snapshots. Prices exist now.
@@ -30,9 +30,9 @@ This is a research tool, not advice. Benchmark everything against SPY. Free data
 ## What can start now
 
 - Auth (session 6).
-- A scheduled daily snapshot runner. The script is ready; it needs a runner (EventBridge later on AWS).
+- The daily snapshot runs as step 3 of `scripts/nightly.sh` (EventBridge later on AWS). SEC facts refresh weekly (`ingest facts --all --max-age-days=7`) runs just before it.
 - Smaller open items in `known-issues.md`.
-- A nightly runner for `scripts/price-sync.ts`, starting at 7 pm ET. The data-based skip rule is built and verified (2026-12-05). The runner is the next session.
+- The nightly job (`scripts/nightly.sh`: price sync, then backup) runs from Windows Task Scheduler at 7 pm local time (set up 2026-12-05). Watch the first weekday nights.
 - After each pass, report the likely delisted symbols and any symbol whose newest bar is older than SPY's (the job already logs the first).
 - Decide on `no_dilution` (known issue 33).
 - Fix share unit scale errors (known issue 29).
@@ -44,7 +44,7 @@ This is a research tool, not advice. Benchmark everything against SPY. Free data
 
 ## Session 2 requirements
 
-**DONE.** See `architecture.md` and `docs/investigation/price-spike.md`. Open: nightly schedule, revision monitoring over several nights, Tiingo's full terms (read them before any multi-user upgrade).
+**DONE.** See `architecture.md` and `docs/investigation/price-spike.md`. Open: revision monitoring over several nights, Tiingo's full terms (read them before any multi-user upgrade).
 
 ## Upgrades after the Minimum Viable Product
 
