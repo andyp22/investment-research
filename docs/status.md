@@ -27,7 +27,7 @@ Sources: `handoff.md`, `roadmap.md`, `risks.md`, `CHANGELOG.md`.
 
 ## Next (three actions)
 
-1. Schedule the nightly price sync (start 7 pm ET). Ask the owner which scheduler and whether the 5 day and 7 day delisting parameters are right.
+1. Schedule the nightly price sync (start 7 pm ET). Ask the owner which scheduler to use.
 2. Schedule the daily snapshot runner for the forward test.
 3. Ask `investment-expert` about valuation scoring (R8), then plan session 3b.
 
@@ -56,10 +56,9 @@ Sources: `handoff.md`, `roadmap.md`, `risks.md`, `CHANGELOG.md`.
 
 ## Decisions needed from the owner
 
-1. Confirm the 5 day and 7 day delisting parameters (`decisions.md`).
-2. Choose the scheduler: Windows Task Scheduler under WSL, cron in WSL, or a Node loop. WSL stops when the PC sleeps.
-3. Schedule `pnpm run db:backup` next to the nightly sync (R15).
-4. Decide on `no_dilution` (known issue 33).
+1. Choose the scheduler: Windows Task Scheduler under WSL, cron in WSL, or a Node loop. WSL stops when the PC sleeps.
+2. Schedule `pnpm run db:backup` next to the nightly sync (R15).
+3. Decide on `no_dilution` (known issue 33).
 
 ## History
 

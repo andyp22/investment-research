@@ -36,6 +36,16 @@ fail() {
   exit 1
 }
 
+# A Windows drive path (/mnt/f) only works while the drive is mounted. Without
+# the mount, mkdir would create the folder on the WSL disk and the backup would
+# look fine while sitting on the same machine as the database.
+if [[ "$backup_directory" =~ ^(/mnt/[a-z])(/|$) ]]; then
+  drive_root="${BASH_REMATCH[1]}"
+  if ! grep -qs " $drive_root " /proc/mounts; then
+    fail "$drive_root is not mounted. Mount the drive or set BACKUP_DIR."
+  fi
+fi
+
 if ! run_in_database pg_isready -U "$database_user" -d "$database_name" >/dev/null 2>&1; then
   fail "Database is not ready. Run 'docker compose ps' and check POSTGRES_SERVICE."
 fi

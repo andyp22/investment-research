@@ -21,7 +21,7 @@ Keep it under 60 lines. Finished items move to the changelog. Design facts live 
 1. **Schedule the nightly price sync.**
    - Late evening Eastern. About 10.3 hours.
    - After 3 or more nights, read `price_revisions` (expect 0).
-   - The owner has not yet confirmed the 5 day and 7 day delisting parameters (`decisions.md`). Ask once.
+   - The owner confirmed the 5 day and 7 day delisting parameters on 2026-12-05.
    - Choose the scheduler: Windows Task Scheduler under WSL, cron in WSL, or a Node loop. Ask which one the owner runs. WSL stops when the PC sleeps.
    - Log each run to a file. Keep the `Done.` line, `Stopping the run`, `HTTP 4` and `parse failed` lines.
    - The job exits with code 1 when it stops early. Use that for an alert.

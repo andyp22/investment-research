@@ -4,6 +4,7 @@ One line per finished item, newest first. Add a line when something graduates ou
 
 ## 2026-12-05
 
+- Owner confirmed the 5 day and 7 day delisting parameters (`decisions.md`). `backup-db.sh` now refuses to run when its `/mnt/<drive>` target is not mounted.
 - Verified the first `fundamentals-2` snapshot with `db-counts.ts`: 500 rows, 301 with an overall score (risk R10 closed). Other counts that day: price_daily 1,970,700; sec_facts 510,354; price_fetch_state 495; price_revisions 0.
 - Added a backup and restore section to `README.md`. `CLAUDE.md` now points to `db:reset`, which backs up first.
 - Backups now go to `/mnt/f/InvestmentAppDbBackups`. Restore test: row counts and checksum matched the manifest [owner-reported] (risk R15).
