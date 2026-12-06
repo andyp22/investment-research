@@ -4,6 +4,9 @@ One line per finished item, newest first. Add a line when something graduates ou
 
 ## 2026-12-05
 
+- `nightly.sh` now runs `ingest facts --all --max-age-days=7` after the price sync (about weekly per company, failures retried nightly; a failed company makes the run exit 1). Skipped on a dry run. Not yet run live.
+- `nightly.sh` now runs `snapshot-fundamentals.ts --write` after the price sync and before the backup, dated with the Eastern date the run started. A dry run (`NIGHTLY_SYNC_ARGS=`) leaves the snapshot as a dry run. Not yet run live.
+- Scheduled the nightly job in Windows Task Scheduler (`InvestmentNightly`, daily 7 pm local). First live run 2026-12-05: requested 2, skipped 493, backup OK [owner-reported log]. Added `scripts/nightly.sh`: starts the database, waits out the first 3 hours of a UTC month, runs the price sync, then `db:backup`, logs to `data/price-sync-DATE.log`, exits 1 on any failure. 
 - Owner confirmed the 5 day and 7 day delisting parameters (`decisions.md`). `backup-db.sh` now refuses to run when its `/mnt/<drive>` target is not mounted.
 - Verified the first `fundamentals-2` snapshot with `db-counts.ts`: 500 rows, 301 with an overall score (risk R10 closed). Other counts that day: price_daily 1,970,700; sec_facts 510,354; price_fetch_state 495; price_revisions 0.
 - Added a backup and restore section to `README.md`. `CLAUDE.md` now points to `db:reset`, which backs up first.

@@ -6,10 +6,10 @@ Sources: `handoff.md`, `roadmap.md`, `risks.md`, `CHANGELOG.md`.
 
 ## Overall: AMBER
 
-- Fundamentals scoring and price data both work. The nightly price sync is not scheduled yet.
+- Fundamentals scoring and price data both work. The nightly job (price sync, then backup) is scheduled; no full weekday pass has run yet.
 - Score parameters are unvalidated (R6). Nothing past scoring is built: no valuation, signals, UI, auth, SnapTrade or backtests.
 - The forward test needs dated snapshots. No runner writes them daily yet.
-- Backups work: a restore test matched the manifest counts and checksum (R15, mitigated) [owner-reported]. The backup is manual, not scheduled.
+- Backups work: a restore test matched the manifest counts and checksum (R15, mitigated) [owner-reported]. The backup now runs after the nightly sync.
 
 ## Done since last status (2026-12-03)
 
@@ -27,8 +27,8 @@ Sources: `handoff.md`, `roadmap.md`, `risks.md`, `CHANGELOG.md`.
 
 ## Next (three actions)
 
-1. Schedule the nightly price sync (start 7 pm ET). Ask the owner which scheduler to use.
-2. Schedule the daily snapshot runner for the forward test.
+1. Check the first weekday nights of the nightly job (log, awake PC, `price_revisions`).
+2. Confirm the new snapshot step wrote rows after the first weekday night. Check the first facts refresh (`Done: N ok, M failed`).
 3. Ask `investment-expert` about valuation scoring (R8), then plan session 3b.
 
 ## Blocked
@@ -56,9 +56,7 @@ Sources: `handoff.md`, `roadmap.md`, `risks.md`, `CHANGELOG.md`.
 
 ## Decisions needed from the owner
 
-1. Choose the scheduler: Windows Task Scheduler under WSL, cron in WSL, or a Node loop. WSL stops when the PC sleeps.
-2. Schedule `pnpm run db:backup` next to the nightly sync (R15).
-3. Decide on `no_dilution` (known issue 33).
+1. Decide on `no_dilution` (known issue 33).
 
 ## History
 

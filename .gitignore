@@ -51,6 +51,7 @@ pnpm-debug.log*
 # --- Spike snapshots (one CSV per ticker, rebuilt from the vendor) ---
 data/price-spike/
 data/price-sync-*.log
+data/nightly.lock
 
 # --- Database backups. These can hold positions and other personal data. ---
 *.dump
