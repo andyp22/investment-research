@@ -41,6 +41,41 @@ describe("classifyCorporateActions: nothing to report", () => {
     },
   );
 
+  // The test for "no split" is absolute (|factor - 1| > 1e-4) but toSplitFraction judges by relative
+  // error, so a factor just above 1.0001 passed the first and still read as 1-for-1.
+  it.each([1.000100005, 1.00010001])(
+    "records no split for %s: it reads as 1-for-1 even though it is just over the absolute tolerance",
+    (factor) => {
+      expect(
+        classifyCorporateActions([
+          bar("2026-01-02", 10),
+          bar("2026-01-05", 10, { splitFactor: factor }),
+        ]),
+      ).toEqual([]);
+    },
+  );
+
+  it("sends 1.0001001 to review: it is just outside the relative tolerance and matches no split", () => {
+    const actions = classifyCorporateActions([
+      bar("2026-01-02", 10),
+      bar("2026-01-05", 10, { splitFactor: 1.0001001 }),
+    ]);
+    expect(actions).toEqual([
+      expect.objectContaining({ kind: "review", reason: "UNRECOGNISED_SPLIT_FACTOR" }),
+    ]);
+  });
+
+  it("still flags a large dividend on a day whose factor only reads as 1-for-1", () => {
+    // Before the fix that day counted as a split day, so the 60 dividend was filed as an ordinary dividend.
+    const actions = classifyCorporateActions([
+      bar("2026-01-02", 100),
+      bar("2026-01-05", 40, { splitFactor: 1.000100005, divCash: 60 }),
+    ]);
+    expect(actions).toEqual([
+      expect.objectContaining({ kind: "review", reason: "LARGE_DIVIDEND" }),
+    ]);
+  });
+
   it("sends a factor just outside that tolerance of 1 to review, since it matches no real split", () => {
     const actions = classifyCorporateActions([
       bar("2026-01-02", 10),

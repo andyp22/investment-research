@@ -2,6 +2,22 @@
 
 One line per finished item, newest first. Add a line when something graduates out of `handoff.md` or `known-issues.md`. Git history keeps the detail. Issue numbers refer to old known-issues entries.
 
+## 2026-12-06
+
+- Added a throwaway test Postgres (`db-test`, port 5433, tmpfs) with a guard (`src/lib/db/test-db-guard.ts`) and commands `test:db:up`, `test:db:push`, `test:integration`, `test:db:down`, `test:coverage`, `test:coverage:integration`. README has a "Testing" section. Unit tests 41 files, 960 tests; integration 8 files, 123 tests. `pnpm verify` and `pnpm test:integration` passed [verified].
+- Added tests for price-job, validate, asof-db, snapshot build/db/save, scoring rules, peers-db, tiingo-csv, price-sync, corporate-actions, split-fraction, classify, eligibility, SEC client, facts, price-store, price-universe-db, concepts, CLI parsers, snapshot-report, and the `backup-db.sh` (21) and `nightly.sh` (29) shell scripts. About 250 hand-made mutants checked falsifiability; every survivor is covered or equivalent [verified].
+- Fixed `saveSnapshots` partial writes: one transaction, chunks of 100 (`snapshot-save-db.ts`). `snapshot-db.ts` is now a thin loader around pure `snapshot-build.ts`.
+- Fixed `tiingo-csv.ts`: wrong line numbers after blank lines; impossible dates (2024-02-30) and duplicate dates are now rejected.
+- Fixed `corporate-actions.ts`: moves of exactly -45% or +80% were missed (tolerance 1e-9); a split factor within 1e-4 of 1 no longer makes a 1-for-1 split row.
+- `runPriceJob` stops with `BENCHMARK_OVER_BUDGET` and a warning when SPY is over the monthly cap (`decisions.md`). It now throws on an invalid `maxRequests` (NaN, Infinity, negative, fractional); before, `--max=ten` removed the request limit. The CLI parser (`price-sync-args.ts`) also refuses unknown options, stray words and an empty `--only`. `--only` symbols are now upper-cased.
+- Fixed `snapshot-fundamentals.ts`: a mistyped date (`2026-1-5`) fell back to today and `--write` overwrote today's rows; now an error. First report bin prints `00-09`. Logic is in `snapshot-report.ts`.
+- Fixed `ingest.ts facts`: a mistyped `--max-age-days` refreshed nobody and unknown options were ignored; now errors (`ingest-args.ts`).
+- Removed a guard in `improvement.ts` that could never fire. No scoring rule changed; `FUNDAMENTALS_METHODOLOGY_VERSION` stays `fundamentals-2` and a test pins it.
+- Backup incident: from 19:49 on 2026-12-05 Docker Desktop's WSL integration took over `/var/run/docker.sock`, so four backups (stamps 195304, 195658, 195720, 200005) dumped a stale empty copy (price_daily 0, 5.1 MB) [verified]. Good backups: 162108, 194904, 231410, 233110. Owner turned the integration off and restarted WSL [owner-reported].
+- `backup-db.sh` now compares the dump target's `system_identifier` with the app connection's (`scripts/db-identity.ts`) and refuses on mismatch; the manifest records the identity.
+- Restore of backup 233110 into a scratch cluster matched 8 table counts, 24 indexes, 10 foreign keys and the price sum [verified]. README now says to create `readonly_app` before a restore into a new cluster.
+- Fixed the senior-developer review findings, test first (issues 42 and 44, both proven by running them first): the test-database guard now refuses any URL with a query string (`?port=` and `?host=` overrode the checked host and port), and `corporate-actions.ts` no longer records a 1-for-1 split row, or hides a large dividend, for a factor between 1.0001 and 1.00010001. Unit tests 972, integration tests 123 [verified].
+
 ## 2026-12-05
 
 - `nightly.sh` now runs `ingest facts --all --max-age-days=7` after the price sync (about weekly per company, failures retried nightly; a failed company makes the run exit 1). Skipped on a dry run. Not yet run live.

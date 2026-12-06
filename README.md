@@ -67,7 +67,7 @@ Work so far covers data ingestion and a fundamentals-only quality score. The scr
 
 ## Backup and restore
 
-Backups go to `/mnt/f/InvestmentAppDbBackups` (override with `BACKUP_DIR`). They live outside the Docker volume, so `docker compose down -v` does not delete them. Nothing schedules the backup yet, so run it by hand.
+Backups go to `/mnt/f/InvestmentAppDbBackups` (override with `BACKUP_DIR`). They live outside the Docker volume, so `docker compose down -v` does not delete them. The nightly job (`scripts/nightly.sh`) runs the backup after the price sync and the snapshot. You can run it by hand too.
 
 **Back up:**
 
@@ -83,7 +83,9 @@ It writes three files per run, named with a timestamp:
 
 Daily files older than 14 days (`KEEP_DAYS`) are deleted. Backups made on the 1st of a month are kept.
 
-**Test a restore** into a scratch database. Do this first, and it does not touch live data:
+Before it dumps anything, the script compares the Postgres server it would dump with the server the app connects to (`scripts/db-identity.ts`). If they differ, it stops with "not the app database" and writes no file. This can happen when WSL reaches two Docker engines (the native `dockerd` and Docker Desktop's). Keep Docker Desktop's WSL integration off for Ubuntu. The manifest records the server's `system_identifier`.
+
+**Test a restore** into a scratch database. Do this first, and it does not touch live data. The scratch database lives in the live cluster, where the read-only role already exists. To restore into a new, empty cluster instead, create that role first (see "Restore for real"):
 
 ```bash
 backup_dir=/mnt/f/InvestmentAppDbBackups
@@ -110,13 +112,18 @@ A few extra rows in `price_daily` are expected if a price sync ran between the d
 **Restore for real** (this replaces the live database; only do it after a data loss):
 
 ```bash
-docker compose down -v          # wipes the Docker volume
+docker compose down -v          # wipes the Docker volume, and the roles with it
 docker compose up -d
 # wait until the database accepts connections: docker compose exec db pg_isready -U app
+# Create the read-only role BEFORE the restore (installation step 5). The dump grants privileges
+# to it, and a new cluster does not have it. Without it the restore fails at
+# "GRANT USAGE ON SCHEMA public TO readonly_app" with "role does not exist"
+# (seen with pg_restore --exit-on-error).
+docker compose exec -T db psql -U app -d investment -v ro_password=PASSWORD < scripts/sql/create-readonly-role.sql
 docker compose exec -T db pg_restore -U app -d investment --no-owner < "$dump_file"
 ```
 
-Do not run `pnpm run db:push` first, because the dump already contains the schema. Then re-create the read-only role (installation step 5) and run `pnpm tsx --env-file=.env.local scripts/db-counts.ts` to check the counts. `pnpm run db:reset` runs a backup before it wipes anything.
+Do not run `pnpm run db:push` first, because the dump already contains the schema. Use the same password as before, so `DATABASE_URL_READONLY` in `.env.local` stays valid. Then run `pnpm tsx --env-file=.env.local scripts/db-counts.ts` to check the counts. `pnpm run db:reset` runs a backup before it wipes anything.
 
 ## Testing
 
@@ -167,7 +174,7 @@ Code under test that imports `src/lib/db` (for example `asof-db.ts` and `snapsho
 
 Each test starts with empty tables, so insert the rows the test needs. Integration test files run one at a time because they share one database. `src/lib/db/test-db.integration.test.ts` is a working example.
 
-**Safety:** `connectTestDb()` and `drizzle.test.config.ts` call `assertSafeTestDatabaseUrl` (`src/lib/db/test-db-guard.ts`) before they connect. It refuses a host that is not local, the same server and port as `DATABASE_URL`, and any database name that does not end in `_test`. The test database config never reads `.env.local`. Do not point `TEST_DATABASE_URL` at the real database: the tests would wipe it, and the guard exists to stop that.
+**Safety:** `connectTestDb()` and `drizzle.test.config.ts` call `assertSafeTestDatabaseUrl` (`src/lib/db/test-db-guard.ts`) before they connect. It refuses a URL with a query string (it could override the host and port), a host that is not local, and any database name that does not end in `_test`. It also refuses the same server and port as `DATABASE_URL`, but only when that variable is set in the shell. Tests do not load `.env.local`, so this check usually has nothing to compare, and the local-host and `_test` checks do the work (known issue 43). The test database config never reads `.env.local`. Do not point `TEST_DATABASE_URL` at the real database: the tests would wipe it, and the guard exists to stop that.
 
 **Not covered:** a production-sized dataset. The test database holds only what a test inserts.
 

@@ -69,10 +69,16 @@ export function classifyCorporateActions(
   for (let barIndex = 0; barIndex < bars.length; barIndex++) {
     const bar = bars[barIndex]!;
     const previousBar = barIndex > 0 ? bars[barIndex - 1] : undefined;
-    const hasSplit = Math.abs(bar.splitFactor - 1) > FACTOR_IS_ONE_TOLERANCE;
+    const looksLikeSplit =
+      Math.abs(bar.splitFactor - 1) > FACTOR_IS_ONE_TOLERANCE;
+    const fraction = looksLikeSplit ? toSplitFraction(bar.splitFactor) : null;
+    // The test above is absolute but toSplitFraction judges by relative error, so a factor just over
+    // 1.0001 can still read as 1-for-1. That is no split: no row, and the day is not a split day.
+    const readsAsOneForOne =
+      fraction !== null && fraction.numerator === fraction.denominator;
+    const hasSplit = looksLikeSplit && !readsAsOneForOne;
 
     if (hasSplit) {
-      const fraction = toSplitFraction(bar.splitFactor);
       if (fraction) {
         actions.push({ kind: "split", exDate: bar.date, ...fraction });
       } else {

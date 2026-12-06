@@ -73,6 +73,20 @@ Tags: `[verified]` checked in data or code, `[inferred]` reasoned but not checke
 
 **36. Delisted symbols stay in the price queue.** AES: last bar 2026-12-02. An acquisition by a consortium led by GIP and EQT was due to close on 2026-12-02 (company announcement, reported by Finviz). Closing not confirmed `[inferred]`. The job fetches AES every night. This costs one request per night and no symbol budget. Impact: a permanent stale series. Fix built 2026-12-05, vitest and tsc pass `[owner-verified]`. A live run showed `likely delisted 0` because the flag lags one run `[owner-reported]`. Expect AES to be flagged on a later run `[inferred]`: the job flags a symbol that fetched fine but stays 5 or more days behind SPY, leaves it out of the queue, and retries it every 7 days. The flag lags the live target by one run. Run `pnpm refresh:sp500` after Wikipedia lists the removal.
 
+**37. `toSplitFraction` accepts a meaningless fraction for a big odd factor.** 200.04 becomes 3401-for-17. Above about 50 the 1e-4 tolerance is wider than the gap between fractions with denominators up to 20 `[verified: a test records it as a known weakness]`. Impact: a wrong split row for rare large odd factors. Status: open. Next: owner decides, because the tolerance is a rule.
+
+**38. `classify` routes SIC 6xxx to `financial` even when GICS says otherwise.** A company whose GICS sector is not Financials or Real Estate but whose SIC is 6xxx (for example SIC 6331) goes to `financial` and stays out of the industrial scan, although the code comment says GICS is preferred `[verified in code and test]`. Status: open. Next: ask the owner whether this is intended.
+
+**39. The SEC client does not validate responses, and there are no Zod schemas.** Responses are cast. `[verified by grep]`: no Zod use anywhere in `src` or `scripts`, though Zod is in the stack. Impact: a changed SEC response shape fails late or silently. Status: open. Next: add schemas at the SEC and Tiingo boundaries (test first).
+
+**40. Price-sync dry run printed "target date unknown, estimated from the stored SPY bar" although SPY is stored.** `[unchecked]`, not investigated. Impact: unknown; may be a wrong message or a wrong target estimate. Next: reproduce with a failing test.
+
+**41. Redundant line in `fundamentals.ts`.** It adds the prior record to the "records used" set, but the prior record is always inside the trend window `[verified by mutation testing: equivalent mutant]`. Impact: none. Status: low priority. Next: remove it when the file is next edited.
+
+**43. The test-database guard's same-server check rarely has anything to compare.** `DATABASE_URL` lives only in `.env.local`, which the vitest configs do not load, so normally only the local-host and `_test` checks apply. The host comparison is literal (`localhost:5432` and `127.0.0.1:5432` differ). The README safety paragraph overstates it. Fix: always refuse port 5432, or treat the loopback names as one host; then reword the README.
+
+**45. The backup identity guard cannot see two stale engines.** If both the app connection and `docker compose exec` reach the same stale engine, the identities match and an empty copy is backed up. Idea: also refuse when `companies` or `price_daily` has 0 rows, the signature of the 2026-12-05 incident.
+
 ## Closed (stubs; see `CHANGELOG.md`)
 
-2, 6, 7, 12, 18 (large dividends are `review` rows, 2026-12-03), 20, 22 (cross-check), 23, 25 (decisions), 27 (CSV header fix).
+2, 6, 7, 12, 18 (large dividends are `review` rows, 2026-12-03), 20, 22 (cross-check), 23, 25 (decisions), 27 (CSV header fix), 42 and 44 (2026-12-06).

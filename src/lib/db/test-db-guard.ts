@@ -1,8 +1,12 @@
 /**
  * Safety guard for integration tests. Pure: no database, no environment.
  * Integration tests wipe tables, so they must never reach the real database.
- * The URL must pass three checks: a local host, a database name ending in `_test`,
- * and not the same server and database as the production URL.
+ * The URL must pass four checks: no query string, a local host, a database name ending in `_test`,
+ * and not the same server and port as the production URL.
+ *
+ * Why no query string: pg-connection-string copies every query parameter into the connection config, and
+ * `?host=` and `?port=` override the host and port in the URL itself. The checks below read the URL's own
+ * host and port, so a query string could send the connection somewhere they never looked.
  */
 
 /** The `db-test` service in docker-compose.yml. Port 5433, so it never collides with 5432. */
@@ -29,6 +33,12 @@ export function assertSafeTestDatabaseUrl(
     parsedTest = new URL(testUrl);
   } catch {
     throw new Error("The test database URL is not a valid URL.");
+  }
+
+  if (parsedTest.search !== "") {
+    throw new Error(
+      "Refusing to use a query string in the test database URL: it can override the host and port that were checked.",
+    );
   }
 
   if (!LOCAL_HOSTS.has(parsedTest.hostname)) {
