@@ -1,25 +1,20 @@
 # Handoff
 
-Last updated: 2026-12-06 (end of second part). Rewrite this file at the end of every session.
+Last updated: 2026-12-07. Rewrite this file at the end of every session.
 Keep it under 60 lines. Finished items move to the changelog. Design facts live in `architecture.md`; the plan lives in `roadmap.md`.
 
 ## State
 
-- Sessions 2 and 3a are finished. Prices, corporate actions and the first `fundamentals-2` snapshot (500 rows for 2026-12-01, 301 scored) are stored. [verified 2026-12-05]
-- `price_daily` holds 1,970,700 raw bars for 495 symbols. December symbol count at Tiingo: 495 of 500. [verified] 0 raw close revisions. 494 of 495 are current to 2026-12-04; AES stops at 2026-12-02 (likely delisted [inferred], issue 36).
-- The nightly job runs from Windows Task Scheduler (`InvestmentNightly`, 7 pm local): `scripts/nightly.sh` runs database up, price sync, SEC facts refresh, snapshot, then backup. The 2026-12-06 (Sunday) run completed every step: facts 500 ok, 0 failed; 500 snapshot rows; `RESULT: OK` [verified in the log]. No full weekday price pass yet.
-- Earlier in this day: test database, large test suite, eight bugs fixed test first, backup identity fix. Details: `CHANGELOG.md` 2026-12-06. Unit tests 985, integration tests 123 passed [verified]. The backup row check was only tested with stubbed docker and pnpm.
-- Backup incident: four backups from 2026-12-05 (stamps 195304, 195658, 195720, 200005) held a stale empty database; the owner deleted them [owner-reported]. Kept: 162108, 194904, 231410, 233110. Docker Desktop's WSL integration is off [owner-reported]. `backup-db.sh` refuses on an identity mismatch.
-- Git: branch `ci/known-issues-first-pass`. The fixes for issues 43 and 45 are committed (777dc16, 8c376cb) [verified: `git log`]. Those docs were committed as 75984d3 [verified: `git log`]. The pull request to main is open [owner-reported].
-- This part of the session wrote no code and ran no tests. The `investment-expert` agent reviewed the repo (read only, ran no code) (report not kept). Its literature claims: McLean and Pontiff, Israel and Moskowitz, Kaminski and Lo checked by abstract [verified]; others [unchecked]; sample-size arithmetic [inferred].
-- Nothing past scoring is built. Screener, auth, SnapTrade, backtests, and AWS have not started.
+Results tagged [verified] come from Claude's runs. The owner has not checked them.
 
-## Owner decisions, 2026-12-06 [owner-reported; recorded in `decisions.md` and `roadmap.md`]
-
-- Short hold = 3 months (fixes the hold length; risk R8 itself stays open).
-- Add the cover-page share count (`dei:EntityCommonStockSharesOutstanding`, 10-K and 10-Q) as a NEW field. It does not replace `sharesOutstanding`. Narrow exception to the 10-K-only rule.
-- No trailing-twelve-month values in 3b (annual flows, data age shown; TTM later as `valuation-2`). The forward-test log (new session 3c) comes before the UI.
-- Cash and debt from the latest 10-Q are allowed. `no_dilution` (issue 33) waits for the share count. GICS beats SIC in `classify` (issue 38: test-first fix, then bump `FUNDAMENTALS_METHODOLOGY_VERSION`). Issue 37 stays open.
+- Sessions 2 and 3a are finished. Nothing past scoring is built (no screener, auth, SnapTrade, backtests or AWS).
+- Current methodology: `fundamentals-4`, 305 candidates in a dry run [verified]. No stored `fundamentals-4` snapshot has been seen yet. The 2026-12-07 7 pm nightly should write the first one.
+- Latest checks: 1055 unit tests and 133 integration tests pass; typecheck and lint pass [verified]. `pnpm verify` includes lint.
+- Closed this session: issues 4, 15, 22, 29, 38, 39, 40, 41, 46 to 50, and parts of 26 (VRSN) and 27 (`added_on`). Opened: 51 and 52. One-letter names were also cleaned up. Details: `CHANGELOG.md`.
+- Nightly job (Windows Task Scheduler `InvestmentNightly`, 7 pm local, `scripts/nightly.sh`): the 2026-12-06 (Sunday) run completed every step: facts 500 ok, 0 failed; 500 `fundamentals-2` snapshot rows; `RESULT: OK` [verified]. No full weekday price pass yet.
+- Prices: `price_revisions` is 0 [verified]. AES is not yet flagged as likely delisted; the flag needs 5 or more days behind SPY (issue 36).
+- Git: branch `ci/known-issues-first-pass`. Latest commits seen in `git log`: e6f2bc9, ed49413, fcd02dc, c406d0a, e66eac3, 670ee51, 10b7925, f811b4d (issue 50). The pull request to main is open [owner-reported]; whether it includes the newest commits is [unchecked] (`gh` is not installed).
+- Docker Desktop's WSL integration must stay off [owner-reported off]. `backup-db.sh` refuses on a database identity mismatch.
 
 ## Standing rules from the owner
 
@@ -28,16 +23,22 @@ Keep it under 60 lines. Finished items move to the changelog. Design facts live 
 
 ## Next work, in order
 
-1. **Review and commit the docs.** Run `senior-developer` and `/pre-commit-check`, commit, then confirm or open the pull request from `ci/known-issues-first-pass` to main.
-2. **Check the first weekday nights of the nightly job.**
-   - Read the `RESULT:` and `Done.` lines. A full pass takes about 10.3 hours.
-   - Confirm the PC stayed awake (no gaps in `price_request_log`) [unchecked: sleep settings].
-   - After 3 or more nights, read `price_revisions` (expect 0). Check AES is flagged as likely delisted.
-   - After the first weekday night, `db-counts.ts` should show a new as-of date with 500 rows. Check the facts refresh `Done: N ok, M failed` line.
-   - Add the nightly split sanity warning (roadmap).
-3. **Start 3b, tests first:** the cover-page share count extractor field. Tests: multi-class sums, split adjustment, as-of filing date, cross-check against `sharesOutstanding`. R8 is answered by the decisions of 2026-12-06 in `decisions.md` and the 3b and 3c entries in `roadmap.md`.
-4. **Then the rest of 3b** (`valuation-1`, cash and debt from the latest 10-Q), **then 3c** (forward-test log), as in `roadmap.md`.
-5. **Read Tiingo's full terms** before any multi-user step.
+1. **Commit** (owner): these docs. Then check that the pull request has the newest commits.
+2. **Check the nightly log** `data/price-sync-2026-12-07.log`:
+   - `RESULT:` and `Done.` lines (price pass and facts refresh). A full price pass takes about 10.3 hours.
+   - The first `fundamentals-4` snapshot (500 rows).
+   - No "gave no rows" failures (the issue 50 check).
+   - The PC stayed awake (no gaps in `price_request_log`) [unchecked: sleep settings].
+3. **After 3 or more weekday nights:** check `price_revisions` (expect 0) and that AES is flagged. Then run `pnpm refresh:sp500`.
+4. **Start session 3b** (owner's choice), tests first: the cover-page share count extractor field.
+   - Tests: multi-class sums, split adjustment, as-of filing date, cross-check against `sharesOutstanding`.
+   - Add any `dei` tag to `src/lib/sec/schemas.ts`.
+   - `sharesOutstanding` can now be null (MCD FY2023-2025, COP FY2016-2019). Read issue 52 before the cross-check.
+5. **Then the rest of 3b** (`valuation-1`), **then 3c** (forward-test log). See `roadmap.md` and `decisions.md`, section "Valuation and validation".
+
+Not tied to a session: the nightly split sanity warning (`roadmap.md`).
+
+Owner's task: read Tiingo's full terms before any multi-user step.
 
 ## Constraints for the nightly sync
 
@@ -47,13 +48,12 @@ Keep it under 60 lines. Finished items move to the changelog. Design facts live 
 
 ## Open items
 
-- Data gaps: issues 13, 24, 26. CRWD tag mix: 30. 9 companies keep a share step (32). Share scale limits: 52.
-- Unfixed: issue 37 (split fraction tolerance). Issue 49 is closed; the current version is `fundamentals-4` (1042 unit tests). Check that the nightly job wrote its first `fundamentals-4` snapshot. Issue 38 is closed; it closed under `fundamentals-3` (2026-12-06 snapshot stored, 305 candidates; 1029 unit tests). Issues 41 and 46 to 48 are fixed; `pnpm verify` now runs lint (131 integration tests).
-- Financials and real estate have no scoring model. `universe_members.added_on` is filled (2026-12-06), but it is not point-in-time membership. CLX and FERG show STALE_SERIES (issue 14).
+- Data gaps: issues 13, 14 (CLX, FERG, SKYD are stale), 24, 26. Share data: 30, 32, 52. Debt source can change between years: 51. Split fraction tolerance: 37.
+- Financials and real estate have no scoring model. `universe_members.added_on` is not point-in-time membership (issue 27).
 
 ## Check first next session
 
-- Read the end of the last nightly log: `RESULT:`, `Done.`, and any `Stopping the run`, `HTTP 4` or `parse failed` lines.
-- Run `scripts/db-counts.ts` (read-only role). Expect `price_revisions` 0.
+- The nightly log: `RESULT:`, `Done.`, and any `Stopping the run`, `HTTP 4`, `parse failed` or "gave no rows" lines.
+- Run `scripts/db-counts.ts` (read-only role).
 - Confirm Docker Desktop's WSL integration is still off (`ls -l /var/run/docker.sock` should show the native dockerd).
 - Run `git status` and `git log`, then `pnpm verify`.
