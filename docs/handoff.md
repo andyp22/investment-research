@@ -48,8 +48,8 @@ Keep it under 60 lines. Finished items move to the changelog. Design facts live 
 ## Open items
 
 - Data gaps: issues 13, 24, 26. Share scale errors: 29. CRWD tag mix: 30. 11 companies keep a share step (32).
-- Unfixed: issues 37 to 40 (split fraction tolerance, SIC routing, no response validation or Zod, dry run message). Issues 41 and 46 to 48 are fixed; `pnpm verify` now runs lint (988 unit tests).
-- Financials and real estate have no scoring model. `universe_members.added_on` is null. CLX and FERG show STALE_SERIES (issue 14).
+- Unfixed: issues 37 to 39 (split fraction tolerance, SIC routing, no response validation or Zod). Issues 41 and 46 to 48 are fixed; `pnpm verify` now runs lint (990 unit tests, 128 integration).
+- Financials and real estate have no scoring model. Stored `universe_members.added_on` values are null until the next `ingest universe` (code fixed 2026-12-06). CLX and FERG show STALE_SERIES (issue 14).
 
 ## Check first next session
 

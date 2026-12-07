@@ -47,11 +47,9 @@ Tags: `[verified]` checked in data or code, `[inferred]` reasoned but not checke
 
 **4. SEC submissions endpoint fields.** `sic` and `sicDescription` are assumed to be returned as coded `[unverified]`. Routes are being assigned from SIC, so this works in practice `[inferred]`.
 
-**22 (residual). Look-ahead check on a historic date.** The Piotroski cross-check on AAPL, COST, HD, KO, VRT agreed with fin-ratios and showed no LEAK lines, but only against today's date. Next: run `score-smoke.ts` with a historic as-of date.
-
 ## D. Universe and loading
 
-**27 (residual). Loader leftovers.** `universe_members.added_on` is still null (the re-ingest only sets `removed_on` on conflict). The 112 financial and real-estate companies have no scoring model (only the industrial route exists). GICS sector and sub-industry are stored on `companies` `[verified in schema.ts]`.
+**27 (residual). Loader leftovers.** Stored `universe_members.added_on` values stay null until the next `ingest universe` (code fixed 2026-12-06). The 112 financial and real-estate companies have no scoring model (only the industrial route exists). GICS sector and sub-industry are stored on `companies` `[verified in schema.ts]`.
 
 ## E. Price feed
 
@@ -79,8 +77,6 @@ Tags: `[verified]` checked in data or code, `[inferred]` reasoned but not checke
 
 **39. The SEC client does not validate responses, and there are no Zod schemas.** Responses are cast. `[verified by grep]`: no Zod use anywhere in `src` or `scripts`, though Zod is in the stack. Impact: a changed SEC response shape fails late or silently. Status: open. Next: add schemas at the SEC and Tiingo boundaries (test first).
 
-**40. Price-sync dry run printed "target date unknown, estimated from the stored SPY bar" although SPY is stored.** `[unchecked]`, not investigated. Impact: unknown; may be a wrong message or a wrong target estimate. Next: reproduce with a failing test.
-
 ## Closed (stubs; see `CHANGELOG.md`)
 
-2, 6, 7, 12, 18 (large dividends are `review` rows, 2026-12-03), 20, 22 (cross-check), 23, 25 (decisions), 27 (CSV header fix), 41, 42, 43, 44, 45, 46, 47 and 48 (2026-12-06).
+2, 6, 7, 12, 18 (large dividends are `review` rows, 2026-12-03), 20, 22 (cross-check; historic as-of date 2026-12-06), 23, 25 (decisions), 27 (CSV header fix), 40, 41, 42, 43, 44, 45, 46, 47 and 48 (2026-12-06).

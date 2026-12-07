@@ -97,7 +97,11 @@ export async function ingestUniverse(
         })
         .onConflictDoUpdate({
           target: [universeMembers.universe, universeMembers.companyId],
-          set: { removedOn: null },
+          set: {
+            removedOn: null,
+            // A list without a date must not erase the stored one.
+            ...(entry.dateAdded ? { addedOn: entry.dateAdded } : {}),
+          },
         });
 
       keptCompanyIds.push(row.id);

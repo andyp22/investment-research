@@ -4,6 +4,9 @@ One line per finished item, newest first. Add a line when something graduates ou
 
 ## 2026-12-06
 
+- Fixed issue 40, test first: a price-sync dry run now looks SPY up (read only) and reports its target date. A real dry run printed 2026-12-04 and about 2 to fetch [verified].
+- Fixed the `added_on` part of issue 27, test first: `ingest universe` now fills it on existing members and never erases it. Stored rows fill at the next load. Unit tests 990, integration tests 128 [verified].
+- Closed the rest of issue 22: `score-smoke.ts 2022-12-31` on AAPL, COST, HD, KO, VRT showed no LEAK lines, and the library cross-check agreed [verified].
 - Renamed all 275 one-letter names in 29 TypeScript files (generic type parameters kept). A compiler check confirmed every identifier binds to the same declaration; a parser scan finds none left. Unit tests 988, integration tests 123 [verified].
 - Fixed issues 41, 46, 47 and 48: removed a redundant line in `fundamentals.ts` (no scoring change); `backup-db.sh` now reports a failed identity query and checks for empty tables without a full count; lint is clean and `pnpm verify` now runs it. Tests for 46 and 47 failed before the fix. Unit tests 988 [verified]. The new probe query returned 1 for both tables on the real database [verified]; no full backup was run.
 - Added a throwaway test Postgres (`db-test`, port 5433, tmpfs) with a guard (`src/lib/db/test-db-guard.ts`) and commands `test:db:up`, `test:db:push`, `test:integration`, `test:db:down`, `test:coverage`, `test:coverage:integration`. README has a "Testing" section. Unit tests 41 files, 960 tests; integration 8 files, 123 tests. `pnpm verify` and `pnpm test:integration` passed [verified].
