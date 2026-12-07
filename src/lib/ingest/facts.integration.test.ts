@@ -192,6 +192,24 @@ describe("ingestCompanyFacts: the fetch state", () => {
     expect(state).toMatchObject({ companyId: company.id, latestFiledDate: null, lastStatus: 200 });
   });
 
+  it("fails when a company that has stored facts yields no rows, and leaves the facts and the state untouched", async () => {
+    const company = await addCompany("AAA");
+    await ingestCompanyFacts(db, fakeClient({ [company.cik]: yearOne() }).client, company);
+    const [before] = await db.select().from(schema.secFetchState);
+    const { client } = fakeClient({ [company.cik]: makeFacts({}) });
+    await expect(ingestCompanyFacts(db, client, company)).rejects.toThrow("no rows");
+    expect(await db.$count(schema.secFacts)).toBe(2);
+    expect(await db.select().from(schema.secFetchState)).toEqual([before]);
+  });
+
+  it("does not fail an empty company because another company has stored facts", async () => {
+    const stored = await addCompany("AAA");
+    const empty = await addCompany("NEW");
+    const { client } = fakeClient({ [stored.cik]: yearOne(), [empty.cik]: makeFacts({}) });
+    await ingestCompanyFacts(db, client, stored);
+    expect((await ingestCompanyFacts(db, client, empty)).rows).toBe(0);
+  });
+
   it("throws when the client fails, and leaves the facts and the state untouched", async () => {
     const company = await addCompany("AAA");
     const { client } = fakeClient({ [company.cik]: new Error("SEC request failed: 404") });

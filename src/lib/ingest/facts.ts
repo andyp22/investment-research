@@ -20,7 +20,11 @@ export interface TargetCompany {
   ticker: string;
 }
 
-/** Fetch one company's SEC facts and store every annual value for the tags we use. */
+/**
+ * Fetch one company's SEC facts and store every annual value for the tags we use.
+ * Throws when the payload yields no rows for a company that already has some (a renamed taxonomy or
+ * unit key looks like that). The fetch state is then left alone, so the company is retried.
+ */
 export async function ingestCompanyFacts(
   db: Db,
   client: SecClient,
@@ -28,6 +32,10 @@ export async function ingestCompanyFacts(
 ): Promise<{ rows: number; latestFiled: string | null }> {
   const facts = await client.getCompanyFacts(company.cik);
   const rows = factsToRows(facts).map((row) => ({ companyId: company.id, ...row }));
+
+  if (rows.length === 0 && (await db.$count(secFacts, eq(secFacts.companyId, company.id))) > 0) {
+    throw new Error("SEC companyfacts gave no rows for a company that has stored facts");
+  }
 
   for (let position = 0; position < rows.length; position += CHUNK) {
     await db
