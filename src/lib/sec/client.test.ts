@@ -9,7 +9,10 @@ interface FakeResponseInit {
   retryAfter?: string;
 }
 
-function fakeResponse({ status = 200, body = {}, retryAfter }: FakeResponseInit = {}): Response {
+/** An empty body that passes both the companyfacts and the submissions shape. */
+const EMPTY_BODY = { facts: {}, name: null, sic: null, sicDescription: null, exchanges: [], tickers: [] };
+
+function fakeResponse({ status = 200, body = EMPTY_BODY, retryAfter }: FakeResponseInit = {}): Response {
   return {
     ok: status >= 200 && status < 300,
     status,
@@ -134,9 +137,9 @@ describe("SecClient: rate limit", () => {
 
 describe("SecClient: failures and retries", () => {
   it.each([429, 500, 502, 503])("retries a %i and then succeeds", async (status) => {
-    const { fetchImpl, spy } = scriptedFetch(fakeResponse({ status }), fakeResponse({ body: { ok: true } }));
+    const { fetchImpl, spy } = scriptedFetch(fakeResponse({ status }), fakeResponse({ body: { facts: {}, ok: true } }));
     const result = await settle(makeClient(fetchImpl).getCompanyFacts(1));
-    expect(result).toEqual({ ok: true });
+    expect(result).toEqual({ facts: {}, ok: true });
     expect(spy).toHaveBeenCalledTimes(2);
   });
 
@@ -218,10 +221,10 @@ describe("SecClient: failures and retries", () => {
   });
 
   it("goes on serving later requests after one fails", async () => {
-    const { fetchImpl } = scriptedFetch(fakeResponse({ status: 404 }), fakeResponse({ body: { ok: 1 } }));
+    const { fetchImpl } = scriptedFetch(fakeResponse({ status: 404 }), fakeResponse({ body: { facts: {}, ok: 1 } }));
     const client = makeClient(fetchImpl);
     await expect(settle(client.getCompanyFacts(1))).rejects.toBeInstanceOf(SecHttpError);
-    expect(await settle(client.getCompanyFacts(2))).toEqual({ ok: 1 });
+    expect(await settle(client.getCompanyFacts(2))).toEqual({ facts: {}, ok: 1 });
   });
 });
 
@@ -294,11 +297,12 @@ describe("SecClient.getSubmissions", () => {
   });
 
   it("turns a numeric SIC into a string", async () => {
-    const { fetchImpl } = scriptedFetch(fakeResponse({ body: { sic: 6021 } }));
+    const { fetchImpl } = scriptedFetch(fakeResponse({ body: { ...EMPTY_BODY, sic: 6021 } }));
     expect((await settle(makeClient(fetchImpl).getSubmissions(1))).sic).toBe("6021");
   });
 
-  it.each([{}, { sic: "" }, { sic: 0 }])("gives null names, a null SIC and empty lists for %j", async (body) => {
+  it.each([{}, { sic: "" }, { sic: 0 }])("gives null names, a null SIC and empty lists for %j", async (change) => {
+    const body = { ...EMPTY_BODY, ...change };
     const { fetchImpl } = scriptedFetch(fakeResponse({ body }));
     expect(await settle(makeClient(fetchImpl).getSubmissions(9))).toEqual({
       cik: 9,
@@ -308,5 +312,82 @@ describe("SecClient.getSubmissions", () => {
       exchanges: [],
       tickers: [],
     });
+  });
+});
+
+const goodFact = { end: "2025-12-31", val: 5, accn: "a-1", form: "10-K", filed: "2026-02-01", fy: 2025, fp: "FY" };
+
+const factsBody = (fact: unknown, tag = "Assets") => ({
+  cik: 1,
+  entityName: "X",
+  facts: { "us-gaap": { [tag]: { units: { USD: [fact] } } } },
+});
+
+const call = <T>(body: unknown, request: (client: SecClient) => Promise<T>) => {
+  const { fetchImpl, spy } = scriptedFetch(fakeResponse({ body }));
+  return { result: settle(request(makeClient(fetchImpl))), spy };
+};
+
+describe("SecClient: response shape (issue 39)", () => {
+  const facts = (body: unknown) => call(body, (client) => client.getCompanyFacts(1)).result;
+
+  it.each([
+    ["a full fact", goodFact],
+    ["a duration fact", { ...goodFact, start: "2025-01-01" }],
+    ["null fy and fp", { ...goodFact, fy: null, fp: null }],
+    ["no fy or fp", { end: "2025-12-31", val: 5, accn: "a-1", form: "10-K", filed: "2026-02-01" }],
+  ])("accepts %s and returns the body unchanged", async (_label, fact) => {
+    expect(await facts(factsBody(fact))).toEqual(factsBody(fact));
+  });
+
+  it.each([
+    ["no body", null],
+    ["no facts object", { cik: 1, entityName: "X" }],
+    ["a concept without units", { facts: { "us-gaap": { Assets: { label: "Assets" } } } }],
+  ])("rejects %s", async (_label, body) => {
+    await expect(facts(body)).rejects.toMatchObject({ name: "SecShapeError" });
+  });
+
+  it.each([
+    ["filed", undefined],
+    ["end", "31-12-2025"],
+    ["val", "5"],
+    ["form", undefined],
+    ["accn", 7],
+    ["start", 20250101],
+  ])("rejects a tracked fact whose %s is %j, and names the field and url", async (field, value) => {
+    await expect(facts(factsBody({ ...goodFact, [field]: value }))).rejects.toThrow(
+      new RegExp(`CIK0000000001.*Assets.*${field}`),
+    );
+  });
+
+  it("does not check the facts of a tag the extractor does not read", async () => {
+    const body = factsBody({ val: "text" }, "SomeUntrackedTag");
+    expect(await facts(body)).toEqual(body);
+  });
+
+  const submissions = { name: "X", sic: "3571", sicDescription: "Computers", exchanges: ["Nasdaq", null], tickers: ["X"] };
+
+  it("accepts a null exchange", async () => {
+    await expect(call(submissions, (client) => client.getSubmissions(1)).result).resolves.toMatchObject({ sic: "3571" });
+  });
+
+  it.each(["name", "sic", "sicDescription", "exchanges", "tickers"])("rejects submissions without %s", async (field) => {
+    const body = { ...submissions, [field]: undefined };
+    await expect(call(body, (client) => client.getSubmissions(1)).result).rejects.toThrow(new RegExp(field));
+  });
+
+  it.each([
+    ["an empty list", {}],
+    ["a renamed cik", { "0": { cik: 1, ticker: "A", title: "A" } }],
+    ["a text cik", { "0": { cik_str: "1", ticker: "A", title: "A" } }],
+  ])("rejects a ticker list that is %s", async (_label, body) => {
+    await expect(call(body, (client) => client.getTickerMap()).result).rejects.toMatchObject({ name: "SecShapeError" });
+  });
+
+  it("does not retry a bad shape", async () => {
+    const { result, spy } = call({}, (client) => client.getCompanyFacts(1));
+    await expect(result).rejects.toMatchObject({ name: "SecShapeError" });
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 });

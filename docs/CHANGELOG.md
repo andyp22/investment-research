@@ -4,6 +4,8 @@ One line per finished item, newest first. Add a line when something graduates ou
 
 ## 2026-12-06
 
+- `ingest universe` no longer marks a company as removed when its lookup fails (found in review of issue 39), test first. Unit tests 1029, integration tests 131 [verified].
+- The SEC client now checks the shape of the ticker list, companyfacts and submissions with Zod (`src/lib/sec/schemas.ts`), test first, and fails with `SecShapeError` (issue 39). It checks only tracked us-gaap tags. Tiingo needs no new schema: `tiingo-csv.ts` already rejects missing columns and bad values. Live check: all 500 members passed [verified]. All 500 returned a SIC (closes issue 4). Unit tests 1029 [verified]. A `dei` tag added in 3b must be added to the schema too.
 - Bumped to `fundamentals-3` (closes issue 38). Stored the 2026-12-06 snapshot next to the `fundamentals-2` one: 500 rows, 305 candidates against 301. CI, ELV, HUM, TPL and UNH entered; WMB left [verified]. WMB likely left because TPL joined the Energy peer medians [inferred].
 - GICS now beats SIC in `classify` (issue 38), test first. `ingest universe` moved CI, CNC, ELV, HUM, TPL and UNH to `industrial` and filled `added_on` for 500 members [verified].
 - Added `SeniorNotes` as the last long-term debt fallback (VRSN, issue 26), test first. Refetched 96 companies with a debt gap; then tightened after the look-ahead review (owner approved): it counts only when above 0 and no long-term debt tag has a value in the record window. At as-of 2026-12-06 only VRSN changes, and the stored `fundamentals-3` scores match a rebuild. Unit tests 1005 [verified].

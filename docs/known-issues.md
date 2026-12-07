@@ -33,6 +33,8 @@ Tags: `[verified]` checked in data or code, `[inferred]` reasoned but not checke
 
 **21. Derived liabilities can overstate.** Derived (assets minus equity) is within 1% of tagged for 80.0% of 2,469 records and within 5% for 92.6%; largest gaps are positive (pre-IPO redeemable preferred, noncontrolling interests `[inferred]`). Altman X4 carries a caveat when liabilities are derived. Next if needed: derive from the equity tag that includes noncontrolling interests and subtract temporary (mezzanine) equity; needs more tags and a refetch. Evidence: `docs/investigation/as-of-universe-report.md`.
 
+**50. A facts refresh that yields 0 rows counts as fresh.** The shape check (issue 39) cannot catch a renamed `us-gaap` taxonomy or unit key: `factsToRows` returns nothing, `ingestCompanyFacts` records status 200, and the company is not retried until it is stale again `[verified by reading in review]`. Impact: silent stale data if the SEC renames those keys. Status: open. Next: test first, warn or fail on 0 rows for a company that has stored rows.
+
 ## C. Scoring limits and biases
 
 **1. Share-split distortion (adjuster built, not used by scoring).** `getRecordsAsOfSplitAdjusted` puts share counts on a common basis from `corporate_actions`. It detects restatement by comparing the latest and first reported values. Verified on AAPL and HWM, audited on 114 companies (see 32). Impact: Piotroski `no_dilution` is still always not_computable, and no scorer may use `sharesOutstanding` yet. Status: open until the conditions in 33 are met. Next: decide on `no_dilution` (33).
@@ -46,8 +48,6 @@ Tags: `[verified]` checked in data or code, `[inferred]` reasoned but not checke
 **5. Survivorship bias.** The universe is today's S&P 500. Next if needed: rebuild history from Wikipedia's changes table.
 
 **3. Small companies untested.** Home Depot was checked in the 1c report; the universe is the S&P 500 only.
-
-**4. SEC submissions endpoint fields.** `sic` and `sicDescription` are assumed to be returned as coded `[unverified]`. Routes are being assigned from SIC, so this works in practice `[inferred]`.
 
 ## D. Universe and loading
 
@@ -75,8 +75,6 @@ Tags: `[verified]` checked in data or code, `[inferred]` reasoned but not checke
 
 **37. `toSplitFraction` accepts a meaningless fraction for a big odd factor.** 200.04 becomes 3401-for-17. Above about 50 the 1e-4 tolerance is wider than the gap between fractions with denominators up to 20 `[verified: a test records it as a known weakness]`. Impact: a wrong split row for rare large odd factors. Status: open. Owner 2026-12-06: leave open. Next: none; revisit if a large odd split factor appears.
 
-**39. The SEC client does not validate responses, and there are no Zod schemas.** Responses are cast. `[verified by grep]`: no Zod use anywhere in `src` or `scripts`, though Zod is in the stack. Impact: a changed SEC response shape fails late or silently. Status: open. Next: add schemas at the SEC and Tiingo boundaries (test first).
-
 ## Closed (stubs; see `CHANGELOG.md`)
 
-2, 6, 7, 12, 18 (large dividends are `review` rows, 2026-12-03), 20, 22 (cross-check; historic as-of date 2026-12-06), 23, 25 (decisions), 27 (CSV header fix), 38, 40, 41, 42, 43, 44, 45, 46, 47 and 48 (2026-12-06).
+2, 4, 6, 7, 12, 18 (large dividends are `review` rows, 2026-12-03), 20, 22 (cross-check; historic as-of date 2026-12-06), 23, 25 (decisions), 27 (CSV header fix), 38, 39, 40, 41, 42, 43, 44, 45, 46, 47 and 48 (2026-12-06).

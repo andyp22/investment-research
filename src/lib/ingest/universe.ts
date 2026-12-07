@@ -1,4 +1,4 @@
-import { and, eq, isNull, notInArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray, or } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import type * as schema from "../db/schema";
 import { companies, universeMembers } from "../db/schema";
@@ -38,6 +38,7 @@ export async function ingestUniverse(
   };
   const seenCiks = new Set<number>();
   const keptCompanyIds: number[] = [];
+  const failedCiks: number[] = [];
   const today = new Date().toISOString().slice(0, 10);
 
   for (const [position, entry] of entries.entries()) {
@@ -108,6 +109,7 @@ export async function ingestUniverse(
       result.loaded++;
       if ((position + 1) % 25 === 0) log(`  universe: ${position + 1}/${entries.length}`);
     } catch (error) {
+      if (entry.cik !== null) failedCiks.push(entry.cik);
       result.failed.push({
         ticker: entry.ticker,
         error: error instanceof Error ? error.message : String(error),
@@ -117,6 +119,19 @@ export async function ingestUniverse(
 
   // Anyone not in this load is no longer a member. Only do this if the load looks healthy.
   if (keptCompanyIds.length > 0 && result.failed.length < entries.length / 10) {
+    // A failed entry is still on the list. Its lookup failing says nothing about membership.
+    if (result.failed.length > 0) {
+      const onListButFailed = await db
+        .select({ id: companies.id })
+        .from(companies)
+        .where(
+          or(
+            inArray(companies.ticker, result.failed.map((failure) => failure.ticker)),
+            inArray(companies.cik, failedCiks),
+          ),
+        );
+      keptCompanyIds.push(...onListButFailed.map((company) => company.id));
+    }
     const gone = await db
       .update(universeMembers)
       .set({ removedOn: today })

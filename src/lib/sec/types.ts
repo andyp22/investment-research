@@ -99,6 +99,6 @@ export interface SubmissionsSummary {
   /** Four-digit Standard Industrial Classification code, e.g. "6021" (national banks). */
   sic: string | null;
   sicDescription: string | null;
-  exchanges: string[];
+  exchanges: (string | null)[];
   tickers: string[];
 }
