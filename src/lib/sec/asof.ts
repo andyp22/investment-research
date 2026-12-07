@@ -200,13 +200,15 @@ function chooseTags(
 /**
  * Total debt = long-term debt (noncurrent) + current debt. Mirrors the debt rules documented in concepts.ts.
  * Composite, so it keeps per-period priority fall-through rather than one tag per series.
+ * The sum is then raised to the largest of the DEBT.floor tags and SeniorNotes, if bigger (never added).
+ * The floor is per period, so a debt series can change source between years (issue 51).
  * Null means unknown (no debt reported OR not tagged), never zero.
  */
 function findTotalDebt(
   store: AsOfStore,
   end: string,
   allowSeniorNotes: boolean,
-): { val: number; hits: Hit[] } | null {
+): { val: number; hits: Hit[]; neededHits: Hit[] } | null {
   const hits: Hit[] = [];
   let total = 0;
   const add = (hit: Hit | null): void => {
@@ -238,7 +240,14 @@ function findTotalDebt(
       add(store.find(DEBT.shortTermBorrowings, DEFAULT_UNIT, end));
     }
   }
-  return hits.length > 0 ? { val: total, hits } : null;
+  if (hits.length === 0) return null;
+  let result = { val: total, hits, neededHits: [] as Hit[] };
+  for (const candidate of [...DEBT.floor, ...DEBT.seniorNotesFallback]) {
+    const hit = store.find([candidate], DEFAULT_UNIT, end);
+    // A floor value needs a sum to raise, so it is not public before the sum's parts are.
+    if (hit && hit.val > result.val) result = { val: hit.val, hits: [hit], neededHits: hits };
+  }
+  return result;
 }
 
 function emptyRecord(periodEnd: string): AnnualRecord {
@@ -272,7 +281,11 @@ function buildRecord(
       const debt = findTotalDebt(store, end, allowSeniorNotes);
       if (debt) {
         rec.totalDebt = debt.val;
-        rec.provenance.totalDebt = provenanceFrom(debt.hits, true);
+        const provenance = provenanceFrom(debt.hits, true);
+        rec.provenance.totalDebt = {
+          ...provenance,
+          firstFiled: provenanceFrom([...debt.hits, ...debt.neededHits], true).firstFiled,
+        };
       }
       continue;
     }
@@ -420,7 +433,8 @@ export function buildRecords(
   const ends = [...anchorEnds].sort().slice(-numYears);
 
   const chosen = chooseTags(store, ends);
-  // Decided for the whole window, so one debt series never switches between SeniorNotes and LongTermDebt.
+  // Decided for the whole window, so the fallback never switches one debt series between SeniorNotes and
+  // LongTermDebt. The floor in findTotalDebt is separate and per period.
   const allowSeniorNotes = !ends.some((end) =>
     store.find([...DEBT.longTermNoncurrent, ...DEBT.longTermTotal], DEFAULT_UNIT, end),
   );

@@ -302,6 +302,62 @@ describe("buildRecords: total debt from SeniorNotes (issue 26)", () => {
   });
 });
 
+describe("buildRecords: total debt floor (issue 49)", () => {
+  const floorTags = ["DebtLongtermAndShorttermCombinedAmount", "NotesPayable", "SeniorNotes"];
+  const newest = (extra: FactRow[], asOf = "2021-03-01") =>
+    buildRecords([...base(), ...extra], { asOf }).find((record) => record.periodEnd === Y3)!;
+  const ownTotal = iRow("LongTermDebt", Y3, 44, F3);
+
+  it.each(floorTags)("takes %s when it is larger than our own sum", (tag) => {
+    const record = newest([ownTotal, iRow(tag, Y3, 1631, F3)]);
+    expect(record.totalDebt).toBe(1631);
+    expect(record.provenance.totalDebt?.tags).toEqual([tag]);
+  });
+
+  it.each(floorTags)("keeps our own sum when %s is smaller", (tag) => {
+    const record = newest([iRow("LongTermDebt", Y3, 100, F3), iRow(tag, Y3, 60, F3)]);
+    expect(record.totalDebt).toBe(100);
+    expect(record.provenance.totalDebt?.tags).toEqual(["LongTermDebt"]);
+  });
+
+  it("takes the largest of them and never adds them", () => {
+    const record = newest([ownTotal, iRow("NotesPayable", Y3, 1631, F3), iRow("SeniorNotes", Y3, 1584, F3)]);
+    expect(record.totalDebt).toBe(1631);
+  });
+
+  it("compares with the whole sum, current part included", () => {
+    const record = newest([
+      iRow("LongTermDebtNoncurrent", Y3, 700, F3),
+      iRow("DebtCurrent", Y3, 400, F3),
+      iRow("NotesPayable", Y3, 900, F3),
+    ]);
+    expect(record.totalDebt).toBe(1100);
+  });
+
+  it.each(["DebtLongtermAndShorttermCombinedAmount", "NotesPayable"])(
+    "does not create a debt total from %s alone",
+    (tag) => {
+      expect(newest([iRow(tag, Y3, 500, F3)]).totalDebt).toBeNull();
+    },
+  );
+
+  it("is first public only when our own sum is too: the floor needs a total to raise", () => {
+    const rows = [iRow("NotesPayable", Y3, 1631, F3), iRow("LongTermDebt", Y3, 44, "2022-02-01")];
+    expect(newest(rows, "2021-03-01").totalDebt).toBeNull();
+    const later = newest(rows, "2022-03-01");
+    expect(later.totalDebt).toBe(1631);
+    expect(later.provenance.totalDebt?.tags).toEqual(["NotesPayable"]);
+    expect(later.provenance.totalDebt?.firstFiled).toBe("2022-02-01");
+  });
+
+  it("does not use a larger figure before it is filed", () => {
+    const rows = [ownTotal, iRow("NotesPayable", Y3, 1631, "2021-06-01")];
+    expect(newest(rows, "2021-03-01").totalDebt).toBe(44);
+    expect(newest(rows, "2021-07-01").totalDebt).toBe(1631);
+    expect(newest(rows, "2021-07-01").provenance.totalDebt?.firstFiled).toBe("2021-06-01");
+  });
+});
+
 describe("latestFirstFiled", () => {
   it("returns the latest first-public date over only the fields asked for", () => {
     const apple = factsToRows(appleLikeFacts());

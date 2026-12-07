@@ -114,10 +114,20 @@ export const DEBT = {
   /** Total long-term debt INCLUDING current maturities. Used only when no noncurrent figure exists. */
   longTermTotal: [instantTag("LongTermDebt")],
   /**
-   * VRSN tags only this (issue 26). For other filers it can be a part of the debt, so it counts only when
-   * above 0 and no long-term debt tag above has a value anywhere in the record window.
+   * VRSN tags only this (issue 26). For other filers it can be a part of the debt, so it starts a total only
+   * when above 0 and no long-term debt tag above has a value anywhere in the record window. It also raises an
+   * existing total, as the floor tags below do.
    */
   seniorNotesFallback: [instantTag("SeniorNotes")],
+  /**
+   * Each of these, and SeniorNotes above, is all or part of the debt, so a total built above is raised to the
+   * largest of them (issue 49: PHM tags only its small notes as LongTermDebt, SWKS only its noncurrent part).
+   * Never added.
+   */
+  floor: [
+    instantTag("DebtLongtermAndShorttermCombinedAmount"),
+    instantTag("NotesPayable"),
+  ],
   /** Total current debt (short-term borrowings + current maturities), when reported as one number. */
   currentTotal: [instantTag("DebtCurrent")],
   currentPortion: [instantTag("LongTermDebtCurrent")],

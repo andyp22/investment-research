@@ -21,8 +21,6 @@ Tags: `[verified]` checked in data or code, `[inferred]` reasoned but not checke
 
 **26. Other data gaps.** Gross profit is null for DAL, AEP, DUK (expected for airlines and utilities; the score reports computable counts). VRSN debt was fixed 2026-12-06 (`SeniorNotes` fallback, used only when above 0 and no long-term debt tag has a value in the window; at as-of 2026-12-06 it changes only VRSN `[verified]`). On older as-of dates it can still be a partial debt figure for a filer with no long-term debt tag in the window (example: PTC FY2018 read as 500M until its 643M `LongTermDebt` was filed), which can pass `debt_to_assets` where the liabilities bound would leave it unchecked. Because the rule looks at the whole window, `numYears` can change a debt value. Matters before any backtest. Total debt covers 87.9% of industrial records. Also GM, GEV, WSM, AES stay unchecked on debt and are excluded by the leverage rule (AES also has no EBIT).
 
-**49. A tiny `LongTermDebt` value can hide the real debt.** PHM 2025: `LongTermDebt` 43.9M, `SeniorNotes` 1,583.9M, and `LongTermDebt` wins. SWKS 2025: 496.4M against 995.8M. VRSN 2013: 0 against 750M. `[verified in data by the look-ahead review]`. Impact: PHM `debt_to_assets` is probably understated today `[inferred]`. Older than the SeniorNotes fallback. Status: open. Next: check PHM, SWKS against the filings, then decide a rule test first.
-
 ## B. Record-quality checks not built
 
 **10. Mixed filing vintages.** Revenue and tagged GrossProfit come from different filings in 107 of 1,822 industrial records with both (231 of 1,803 at as-of 2022-12-31). Implied margin above 90% or below 0 in 4: DD 2017 and 2018, NI 2018 and 2019. DD FY2018 (margin 0.91) is flagged by no check `[verified in sec_facts]`: DD revenue was restated twice (FY2018: 85,977M in the 2019 filing, 22,594M in the 2020 filing) while GrossProfit exists only in the 2019 filing. Distortion in the other ~103 mismatched records is not measured. Next if needed: derive gross profit from revenue and cost taken from the same filing as the revenue.
@@ -34,6 +32,8 @@ Tags: `[verified]` checked in data or code, `[inferred]` reasoned but not checke
 **21. Derived liabilities can overstate.** Derived (assets minus equity) is within 1% of tagged for 80.0% of 2,469 records and within 5% for 92.6%; largest gaps are positive (pre-IPO redeemable preferred, noncontrolling interests `[inferred]`). Altman X4 carries a caveat when liabilities are derived. Next if needed: derive from the equity tag that includes noncontrolling interests and subtract temporary (mezzanine) equity; needs more tags and a refetch. Evidence: `docs/investigation/as-of-universe-report.md`.
 
 **50. A facts refresh that yields 0 rows counts as fresh.** The shape check (issue 39) cannot catch a renamed `us-gaap` taxonomy or unit key: `factsToRows` returns nothing, `ingestCompanyFacts` records status 200, and the company is not retried until it is stale again `[verified by reading in review]`. Impact: silent stale data if the SEC renames those keys. Status: open. Next: test first, warn or fail on 0 rows for a company that has stored rows.
+
+**51. The debt floor can change a company's debt source between years.** The floor (issue 49) is decided per period, so the leverage test and 3-year trend can compare two different measures. At as-of 2026-12-07: 4 companies in the one-year test (HD, LOW, PNR, SWKS) and 7 in the trend (AVGO, CTAS, KLAC, LOW, MRK, NFLX, ZBH); none flips direction against the pre-floor values, though LOW and KLAC change size `[verified]`. Status: open, accepted for now. Next: re-measure before backtests; options are a window-level rule or a record warning (owner decides).
 
 ## C. Scoring limits and biases
 
@@ -77,4 +77,4 @@ Tags: `[verified]` checked in data or code, `[inferred]` reasoned but not checke
 
 ## Closed (stubs; see `CHANGELOG.md`)
 
-2, 4, 6, 7, 12, 18 (large dividends are `review` rows, 2026-12-03), 20, 22 (cross-check; historic as-of date 2026-12-06), 23, 25 (decisions), 27 (CSV header fix), 38, 39, 40, 41, 42, 43, 44, 45, 46, 47 and 48 (2026-12-06).
+2, 4, 6, 7, 12, 18 (large dividends are `review` rows, 2026-12-03), 20, 22 (cross-check; historic as-of date 2026-12-06), 23, 25 (decisions), 27 (CSV header fix), 38, 39, 40, 41, 42, 43, 44, 45, 46, 47 and 48 (2026-12-06), 49 (2026-12-07; a filer with none of the three floor tags can still understate debt).

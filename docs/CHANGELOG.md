@@ -2,6 +2,11 @@
 
 One line per finished item, newest first. Add a line when something graduates out of `handoff.md` or `known-issues.md`. Git history keeps the detail. Issue numbers refer to old known-issues entries.
 
+## 2026-12-07
+
+- Bumped to `fundamentals-4` (closes issue 49). Dry run for 2026-12-07: 500 rows, 305 candidates, nobody enters or leaves [verified]. Not written by hand; the nightly job writes the first snapshot.
+- Total debt now has a floor (issue 49), test first, owner approved: the largest of `DebtLongtermAndShorttermCombinedAmount`, `NotesPayable` and `SeniorNotes` replaces a smaller total; they are never added. Re-fetched all 500 companies (500 ok). 275 records in 63 companies changed, none lower and none above total liabilities; candidates stay 305; PHM 32.8 to 44.9, PTC 52.5 to 58.5, LYV 40.9 to 43.1. Unit tests 1042, integration 131 [verified, before the bump]. Review fix: a floor value's `firstFiled` now waits for the parts of the sum it replaces.
+
 ## 2026-12-06
 
 - `ingest universe` no longer marks a company as removed when its lookup fails (found in review of issue 39), test first. Unit tests 1029, integration tests 131 [verified].
