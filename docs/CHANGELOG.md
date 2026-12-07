@@ -4,6 +4,9 @@ One line per finished item, newest first. Add a line when something graduates ou
 
 ## 2026-12-06
 
+- Bumped to `fundamentals-3` (closes issue 38). Stored the 2026-12-06 snapshot next to the `fundamentals-2` one: 500 rows, 305 candidates against 301. CI, ELV, HUM, TPL and UNH entered; WMB left [verified]. WMB likely left because TPL joined the Energy peer medians [inferred].
+- GICS now beats SIC in `classify` (issue 38), test first. `ingest universe` moved CI, CNC, ELV, HUM, TPL and UNH to `industrial` and filled `added_on` for 500 members [verified].
+- Added `SeniorNotes` as the last long-term debt fallback (VRSN, issue 26), test first. Refetched 96 companies with a debt gap; then tightened after the look-ahead review (owner approved): it counts only when above 0 and no long-term debt tag has a value in the record window. At as-of 2026-12-06 only VRSN changes, and the stored `fundamentals-3` scores match a rebuild. Unit tests 1005 [verified].
 - Fixed issue 40, test first: a price-sync dry run now looks SPY up (read only) and reports its target date. A real dry run printed 2026-12-04 and about 2 to fetch [verified].
 - Fixed the `added_on` part of issue 27, test first: `ingest universe` now fills it on existing members and never erases it. Stored rows fill at the next load. Unit tests 990, integration tests 128 [verified].
 - Closed the rest of issue 22: `score-smoke.ts 2022-12-31` on AAPL, COST, HD, KO, VRT showed no LEAK lines, and the library cross-check agreed [verified].

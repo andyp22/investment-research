@@ -19,7 +19,9 @@ Tags: `[verified]` checked in data or code, `[inferred]` reasoned but not checke
 
 **24. AAPL interest coverage not computable.** `[verified]` no us-gaap interest tag has an annual 10-K fact for FY2024 or later (`InterestExpense` stops at 2023-09-30), so adding tags will not help. Why Apple stopped is unchecked. Impact: interest expense coverage is 82.9% of industrial records, so `interest_coverage` is unchecked for some companies. Status: accepted.
 
-**26. Other data gaps.** Gross profit is null for DAL, AEP, DUK (expected for airlines and utilities; the score reports computable counts). VRSN has interest expense (77M) but null `totalDebt`, so `debt_to_assets` and `leverage_trend` are not computable: likely a debt tag-mapping gap. Total debt covers 87.9% of industrial records. Next: `sec-inspect.ts VRSN --tags='Debt|Notes|Borrowings'`. Also GM, GEV, WSM, AES stay unchecked on debt and are excluded by the leverage rule (AES also has no EBIT).
+**26. Other data gaps.** Gross profit is null for DAL, AEP, DUK (expected for airlines and utilities; the score reports computable counts). VRSN debt was fixed 2026-12-06 (`SeniorNotes` fallback, used only when above 0 and no long-term debt tag has a value in the window; at as-of 2026-12-06 it changes only VRSN `[verified]`). On older as-of dates it can still be a partial debt figure for a filer with no long-term debt tag in the window (example: PTC FY2018 read as 500M until its 643M `LongTermDebt` was filed), which can pass `debt_to_assets` where the liabilities bound would leave it unchecked. Because the rule looks at the whole window, `numYears` can change a debt value. Matters before any backtest. Total debt covers 87.9% of industrial records. Also GM, GEV, WSM, AES stay unchecked on debt and are excluded by the leverage rule (AES also has no EBIT).
+
+**49. A tiny `LongTermDebt` value can hide the real debt.** PHM 2025: `LongTermDebt` 43.9M, `SeniorNotes` 1,583.9M, and `LongTermDebt` wins. SWKS 2025: 496.4M against 995.8M. VRSN 2013: 0 against 750M. `[verified in data by the look-ahead review]`. Impact: PHM `debt_to_assets` is probably understated today `[inferred]`. Older than the SeniorNotes fallback. Status: open. Next: check PHM, SWKS against the filings, then decide a rule test first.
 
 ## B. Record-quality checks not built
 
@@ -49,7 +51,7 @@ Tags: `[verified]` checked in data or code, `[inferred]` reasoned but not checke
 
 ## D. Universe and loading
 
-**27 (residual). Loader leftovers.** Stored `universe_members.added_on` values stay null until the next `ingest universe` (code fixed 2026-12-06). The 112 financial and real-estate companies have no scoring model (only the industrial route exists). GICS sector and sub-industry are stored on `companies` `[verified in schema.ts]`.
+**27 (residual). Loader leftovers.** `universe_members.added_on` is filled (2026-12-06), but it is not point-in-time membership. The 112 financial and real-estate companies have no scoring model (only the industrial route exists). GICS sector and sub-industry are stored on `companies` `[verified in schema.ts]`.
 
 ## E. Price feed
 
@@ -73,10 +75,8 @@ Tags: `[verified]` checked in data or code, `[inferred]` reasoned but not checke
 
 **37. `toSplitFraction` accepts a meaningless fraction for a big odd factor.** 200.04 becomes 3401-for-17. Above about 50 the 1e-4 tolerance is wider than the gap between fractions with denominators up to 20 `[verified: a test records it as a known weakness]`. Impact: a wrong split row for rare large odd factors. Status: open. Owner 2026-12-06: leave open. Next: none; revisit if a large odd split factor appears.
 
-**38. `classify` routes SIC 6xxx to `financial` even when GICS says otherwise.** A company whose GICS sector is not Financials or Real Estate but whose SIC is 6xxx (for example SIC 6331) goes to `financial` and stays out of the industrial scan, although the code comment says GICS is preferred `[verified in code and test]`. Status: open. Owner decided 2026-12-06: GICS is preferred; the code is wrong. Next: test-first fix, then bump `FUNDAMENTALS_METHODOLOGY_VERSION`.
-
 **39. The SEC client does not validate responses, and there are no Zod schemas.** Responses are cast. `[verified by grep]`: no Zod use anywhere in `src` or `scripts`, though Zod is in the stack. Impact: a changed SEC response shape fails late or silently. Status: open. Next: add schemas at the SEC and Tiingo boundaries (test first).
 
 ## Closed (stubs; see `CHANGELOG.md`)
 
-2, 6, 7, 12, 18 (large dividends are `review` rows, 2026-12-03), 20, 22 (cross-check; historic as-of date 2026-12-06), 23, 25 (decisions), 27 (CSV header fix), 40, 41, 42, 43, 44, 45, 46, 47 and 48 (2026-12-06).
+2, 6, 7, 12, 18 (large dividends are `review` rows, 2026-12-03), 20, 22 (cross-check; historic as-of date 2026-12-06), 23, 25 (decisions), 27 (CSV header fix), 38, 40, 41, 42, 43, 44, 45, 46, 47 and 48 (2026-12-06).

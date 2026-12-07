@@ -205,6 +205,7 @@ function chooseTags(
 function findTotalDebt(
   store: AsOfStore,
   end: string,
+  allowSeniorNotes: boolean,
 ): { val: number; hits: Hit[] } | null {
   const hits: Hit[] = [];
   let total = 0;
@@ -226,7 +227,11 @@ function findTotalDebt(
       add(store.find(DEBT.shortTermBorrowings, DEFAULT_UNIT, end));
     }
   } else {
-    const lt = store.find(DEBT.longTermTotal, DEFAULT_UNIT, end);
+    let lt = store.find(DEBT.longTermTotal, DEFAULT_UNIT, end);
+    if (!lt && allowSeniorNotes) {
+      const seniorNotes = store.find(DEBT.seniorNotesFallback, DEFAULT_UNIT, end);
+      if (seniorNotes && seniorNotes.val > 0) lt = seniorNotes;
+    }
     if (lt) {
       add(lt);
       add(store.find(DEBT.commercialPaper, DEFAULT_UNIT, end));
@@ -254,6 +259,7 @@ function buildRecord(
   end: string,
   chosen: Partial<Record<NumericField, Candidate>>,
   options: AsOfOptions,
+  allowSeniorNotes: boolean,
 ): AnnualRecord {
   const rec = emptyRecord(end);
   const policy = options.tagPolicy ?? "fallback";
@@ -263,7 +269,7 @@ function buildRecord(
 
   for (const field of NUMERIC_FIELDS) {
     if (field === "totalDebt") {
-      const debt = findTotalDebt(store, end);
+      const debt = findTotalDebt(store, end, allowSeniorNotes);
       if (debt) {
         rec.totalDebt = debt.val;
         rec.provenance.totalDebt = provenanceFrom(debt.hits, true);
@@ -414,7 +420,13 @@ export function buildRecords(
   const ends = [...anchorEnds].sort().slice(-numYears);
 
   const chosen = chooseTags(store, ends);
-  const records = ends.map((end) => buildRecord(store, end, chosen, options));
+  // Decided for the whole window, so one debt series never switches between SeniorNotes and LongTermDebt.
+  const allowSeniorNotes = !ends.some((end) =>
+    store.find([...DEBT.longTermNoncurrent, ...DEBT.longTermTotal], DEFAULT_UNIT, end),
+  );
+  const records = ends.map((end) =>
+    buildRecord(store, end, chosen, options, allowSeniorNotes),
+  );
 
   for (const record of records) record.issues.push(...validateRecord(record));
   validateSeries(records, new Date(options.asOf));

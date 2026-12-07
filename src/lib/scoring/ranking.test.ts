@@ -325,8 +325,8 @@ describe("scoreFundamentals: edges of the minimums", () => {
 describe("the methodology version", () => {
   // A deliberate pin. Changing a rule, weight or threshold means bumping this string (see /bump-methodology)
   // and updating this line in the same commit, so old snapshots stay interpretable.
-  it("is fundamentals-2", () => {
-    expect(FUNDAMENTALS_METHODOLOGY_VERSION).toBe("fundamentals-2");
+  it("is fundamentals-3", () => {
+    expect(FUNDAMENTALS_METHODOLOGY_VERSION).toBe("fundamentals-3");
   });
 });
 

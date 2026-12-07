@@ -259,6 +259,49 @@ describe("buildRecords: zero revenue", () => {
   });
 });
 
+describe("buildRecords: total debt from SeniorNotes (issue 26)", () => {
+  const debtOf = (...extra: FactRow[]) =>
+    buildRecords([...base(), ...extra], { asOf: "2021-03-01" }).map((record) => record.totalDebt);
+
+  it("uses SeniorNotes when no long-term debt tag has a value", () => {
+    expect(debtOf(iRow("SeniorNotes", Y3, 70, F3))).toEqual([null, null, 70]);
+  });
+
+  it("adds commercial paper and short-term borrowings to it", () => {
+    expect(
+      debtOf(iRow("SeniorNotes", Y3, 70, F3), iRow("CommercialPaper", Y3, 5, F3), iRow("ShortTermBorrowings", Y3, 2, F3)),
+    ).toEqual([null, null, 77]);
+  });
+
+  it("ignores a SeniorNotes value of 0: it does not show that there is no debt", () => {
+    expect(debtOf(iRow("SeniorNotes", Y3, 0, F3))).toEqual([null, null, null]);
+  });
+
+  it.each(["LongTermDebt", "LongTermDebtNoncurrent", "LongTermDebtAndCapitalLeaseObligations"])(
+    "is not used in any year when %s has a value in another year of the window",
+    (tag) => {
+      expect(debtOf(iRow("SeniorNotes", Y2, 2700, F2), iRow(tag, Y3, 64, F3))).toEqual([null, null, 64]);
+    },
+  );
+
+  it("is used until a LongTermDebt value for the window becomes public", () => {
+    const rows = [...base(), iRow("SeniorNotes", Y2, 500, F2), iRow("LongTermDebt", Y2, 643, F3)];
+    const debtAt = (asOf: string) => buildRecords(rows, { asOf }).find((record) => record.periodEnd === Y2)!.totalDebt;
+    expect(debtAt("2020-06-01")).toBe(500);
+    expect(debtAt("2021-03-01")).toBe(643);
+  });
+
+  it("looks only at the years in the window", () => {
+    const rows = [...base(), iRow("LongTermDebt", Y1, 9, F1), iRow("SeniorNotes", Y3, 70, F3)];
+    const windowed = buildRecords(rows, { asOf: "2021-03-01", numYears: 2 });
+    expect(windowed.map((record) => record.totalDebt)).toEqual([null, 70]);
+  });
+
+  it.each(["LongTermDebt", "LongTermDebtNoncurrent"])("ignores it when %s has a value", (tag) => {
+    expect(debtOf(iRow("SeniorNotes", Y3, 70, F3), iRow(tag, Y3, 100, F3))).toEqual([null, null, 100]);
+  });
+});
+
 describe("latestFirstFiled", () => {
   it("returns the latest first-public date over only the fields asked for", () => {
     const apple = factsToRows(appleLikeFacts());

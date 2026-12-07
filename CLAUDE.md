@@ -35,7 +35,7 @@ Full list and reasons: `docs/decisions.md`. Ask the owner before you change any 
 - Prefer rules computed from data over manual lists.
 - Piotroski and Altman Z' are our own code in `src/lib/scoring`.
 - A company with no records, an unusable newest record, or a stale series is not scored.
-- The current ranking is `fundamentals-2`. It is a quality filter, not a valuation.
+- The current ranking is `fundamentals-3`. It is a quality filter, not a valuation.
 - Fidelity sync uses SnapTrade, read-only. Never scrape.
 
 ## Code rules

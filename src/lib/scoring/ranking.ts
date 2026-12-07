@@ -17,7 +17,7 @@ import { trendPercentile, type TrendDistributions } from "./trend-percentiles";
  * left 17 companies tied at 100; and a company with both leverage gates unchecked could still be a candidate.
  * Bump FUNDAMENTALS_METHODOLOGY_VERSION whenever a rule, weight or threshold changes.
  */
-export const FUNDAMENTALS_METHODOLOGY_VERSION = "fundamentals-2";
+export const FUNDAMENTALS_METHODOLOGY_VERSION = "fundamentals-3";
 
 export const IMPROVEMENT_METHOD =
   "mean sector percentile of the computable 3-year trend values (revenue growth, operating margin, ROA, leverage inverted)";

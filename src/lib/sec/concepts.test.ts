@@ -53,7 +53,7 @@ describe("CONCEPTS: coverage", () => {
 
   it("builds totalDebt from the DEBT groups, every group with at least one tag", () => {
     expect(Object.keys(DEBT).sort()).toEqual(
-      ["commercialPaper", "currentPortion", "currentTotal", "longTermNoncurrent", "longTermTotal", "shortTermBorrowings"].sort(),
+      ["commercialPaper", "currentPortion", "currentTotal", "longTermNoncurrent", "longTermTotal", "seniorNotesFallback", "shortTermBorrowings"].sort(),
     );
     for (const [group, list] of Object.entries(DEBT)) expect(list.length, group).toBeGreaterThan(0);
   });

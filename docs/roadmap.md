@@ -19,7 +19,7 @@ This is a research tool, not advice. Benchmark everything against SPY. Free data
 2. **Price and corporate-action ingestion. DONE 2026-12-03** (nightly job scheduled 2026-12-05; first weekday nights still to check).
 3. **Scoring pipeline.**
    - 3a. Fundamentals only: **DONE 2026-12-01**, apart from verifying the first stored snapshot.
-   - 3b. Valuation, momentum inputs and snapshots. Prices exist now. Plan: separate `valuation-1` methodology, sector percentile ranks of EBIT/EV, FCF/market cap and earnings yield, with `fundamentals-2` as a pass/fail filter. Needs the cover-page share count first. Annual flows only; every row shows data age. Decisions: `decisions.md`, section "Valuation and validation".
+   - 3b. Valuation, momentum inputs and snapshots. Prices exist now. Plan: separate `valuation-1` methodology, sector percentile ranks of EBIT/EV, FCF/market cap and earnings yield, with the current `fundamentals-N` as a pass/fail filter. Needs the cover-page share count first. Annual flows only; every row shows data age. Decisions: `decisions.md`, section "Valuation and validation".
    - 3c. Forward-test logging (moved ahead of the UI, owner 2026-12-06). Log picks daily (add signals when session 4 lands), with 1, 3 and 6 month returns. The 3 month return is the primary result. Benchmarks: SPY and the equal-weight scored universe.
 4. Entry-trigger signals: momentum vs SPY, trend, volume, earnings-date flag.
 5. UI: ranked candidates table, company detail page, positions. Define the typed interface first and use fixtures if built early.
