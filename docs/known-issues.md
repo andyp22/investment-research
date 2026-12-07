@@ -35,6 +35,8 @@ Tags: `[verified]` checked in data or code, `[inferred]` reasoned but not checke
 
 **51. The debt floor can change a company's debt source between years.** The floor (issue 49) is decided per period, so the leverage test and 3-year trend can compare two different measures. At as-of 2026-12-07: 4 companies in the one-year test (HD, LOW, PNR, SWKS) and 7 in the trend (AVGO, CTAS, KLAC, LOW, MRK, NFLX, ZBH); none flips direction against the pre-floor values, though LOW and KLAC change size `[verified]`. Status: open, accepted for now. Next: re-measure before backtests; options are a window-level rule or a record warning (owner decides).
 
+**52. The share scale filter can be wrong in two untested shapes.** (a) If a quarter or more of a company's share rows are too large (but under 100 billion), or nearly all are in thousands (but at least 1 million), the reference lands on the wrong scale. (b) If a bad first filing is dropped, a split follows it, and the correction repeats the pre-split number, split adjustment is missed. Neither was seen in stored data (year-ends 2009-2025, 2026-12-07). Check before valuation uses `sharesOutstanding`.
+
 ## C. Scoring limits and biases
 
 **1. Share-split distortion (adjuster built, not used by scoring).** `getRecordsAsOfSplitAdjusted` puts share counts on a common basis from `corporate_actions`. It detects restatement by comparing the latest and first reported values. Verified on AAPL and HWM, audited on 114 companies (see 32). Impact: Piotroski `no_dilution` is still always not_computable, and no scorer may use `sharesOutstanding` yet. Status: open until the conditions in 33 are met. Next: decide on `no_dilution` (33).
@@ -57,13 +59,11 @@ Tags: `[verified]` checked in data or code, `[inferred]` reasoned but not checke
 
 **8. Price source open items.** Open: whether the day's bar appears before 5:15 pm ET and whether every symbol has it by then (SPY had Friday's bar at 5:15 pm ET, unchanged at 6 pm and 7 pm; every other symbol fetched from about 6:35 pm ET had it), revisions over a longer interval (0 seen in 5 runs, the latest with 455 symbols and a gap of about 1 day), and Tiingo's full terms. Answered: the month is the calendar month in UTC (owner); a 200 response counts toward the cap, including an empty one; 404, 429 and 401 do not (owner-reported, unchecked at the vendor). Evidence: `docs/investigation/price-spike.md`.
 
-**29. Unit scale errors in SEC share counts.** PCAR FY2016 has latest value 351.8 (should be 351,800,000). WSM FY2019 has 78,813 (should be 78,813,000). A later filing with a scale error overrides a correct earlier value. `SHARES_JUMP` flags both. Related to issue 17. Fix idea: ignore a later value that differs from an earlier value by exactly 1,000 or 1,000,000.
-
 **30. CRWD share series mixes tags.** FY2019 comes from `CommonStockSharesOutstanding` (47.4 million, before the IPO conversion of preferred shares). Later years come from weighted average shares (148 million for FY2020). `CommonStockSharesOutstanding` for 2020-01-31 has the value 0. See also 35.
 
 **31. Raw prices and spin-offs.** Raw closes drop at spin-offs and large dividends with no real loss. 64 `review` rows hold the numeric factor or dividend in `amount`. Momentum (session 4) and forward-test returns (session 8) must use them.
 
-**32. The share audit cannot see every error.** `SHARES_JUMP` fires at 2x. `shares-audit.ts --threshold=1.4` (2026-12-03): 58 raw series with a step, 47 fixed, 11 remain. 5 match mergers (CNC, GPN, OKE, TMUS, WAB). 3 are source data issues (PCAR, WSM, CRWD). 3 look like weighted average effects or share structure (AMCR, DD, CVNA). CVNA is unexplained. No evidence of a rule failure. The merger matches are `[inferred]` from memory. A wrong adjustment whose size matches a real step stays invisible.
+**32. The share audit cannot see every error.** `SHARES_JUMP` fires at 2x. `shares-audit.ts --threshold=1.4` (2026-12-03): 58 raw series with a step, 47 fixed, 11 remain (2026-12-07, after issue 29: 49 fixed, 9 remain; PCAR and WSM are gone). 5 match mergers (CNC, GPN, OKE, TMUS, WAB). 3 were source data issues (PCAR, WSM, CRWD). 3 look like weighted average effects or share structure (AMCR, DD, CVNA). CVNA is unexplained. No evidence of a rule failure. The merger matches are `[inferred]` from memory. A wrong adjustment whose size matches a real step stays invisible.
 
 **33. Turning on `no_dilution` needs five things:** a guard (not computable when `SHARES_JUMP` remains on either record), both records from the same tag, a period-end count tag only (not a weighted average), a `FUNDAMENTALS_METHODOLOGY_VERSION` bump, and owner approval. Owner decided 2026-12-06: wait for the cover-page share count (decisions.md).
 
@@ -77,4 +77,4 @@ Tags: `[verified]` checked in data or code, `[inferred]` reasoned but not checke
 
 ## Closed (stubs; see `CHANGELOG.md`)
 
-2, 4, 6, 7, 12, 18 (large dividends are `review` rows, 2026-12-03), 20, 22 (cross-check; historic as-of date 2026-12-06), 23, 25 (decisions), 27 (CSV header fix), 38, 39, 40, 41, 42, 43, 44, 45, 46, 47 and 48 (2026-12-06), 49 (2026-12-07; a filer with none of the three floor tags can still understate debt).
+2, 4, 6, 7, 12, 18 (large dividends are `review` rows, 2026-12-03), 20, 22 (cross-check; historic as-of date 2026-12-06), 23, 25 (decisions), 27 (CSV header fix), 29 (2026-12-07; limits in 52), 38, 39, 40, 41, 42, 43, 44, 45, 46, 47 and 48 (2026-12-06), 49 (2026-12-07; a filer with none of the three floor tags can still understate debt).

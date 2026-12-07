@@ -60,13 +60,56 @@ interface Hit {
   firstVal: number;
 }
 
+/**
+ * A share count this many times above or below the company's typical count is a unit scale error (issue 29).
+ * Errors are about 1,000x or 1,000,000x. Real splits reach 200x (EXE, 1-for-200).
+ */
+const SHARES_SCALE_LIMIT = 500;
+/** Only values in this range help to set the typical count. S&P 500 counts lie between about 1.4 million and 25 billion. */
+const PLAUSIBLE_SHARES = { min: 1_000_000, max: 100_000_000_000 };
+
+const SHARE_TAGS = new Set(CONCEPTS.sharesOutstanding.map((candidate) => candidate.tag));
+
+const isShareRow = (row: FactRow): boolean =>
+  row.unit === UNIT_FOR.sharesOutstanding && SHARE_TAGS.has(row.tag);
+
+/**
+ * The 75th percentile of the plausible share counts in `rows`, or null. High, because most scale errors
+ * are too small and some companies filed in thousands for years. Pass only rows visible on the as-of date.
+ */
+function typicalShares(rows: FactRow[]): number | null {
+  const values = rows
+    .filter(
+      (row) => isShareRow(row) && row.value >= PLAUSIBLE_SHARES.min && row.value <= PLAUSIBLE_SHARES.max,
+    )
+    .map((row) => row.value)
+    .sort((left, right) => left - right);
+  return values[Math.floor(values.length * 0.75)] ?? null;
+}
+
 /** Rows visible on the as-of date, indexed by (tag, unit) then period end. */
 class AsOfStore {
   private byTag = new Map<string, Map<string, Hit>>();
+  /** Period ends where a share count was ignored as a scale error. */
+  readonly badShareEnds = new Set<string>();
+  /** Period ends where a share count of zero or less was ignored. */
+  readonly zeroShareEnds = new Set<string>();
+  private badShareKeys = new Set<string>();
 
   constructor(rows: FactRow[], asOf: string) {
-    for (const row of rows) {
-      if (row.filedDate > asOf) continue; // not public yet
+    const visible = rows.filter((row) => row.filedDate <= asOf); // the rest is not public yet
+    const typical = typicalShares(visible);
+    for (const row of visible) {
+      // Dropped before indexing, so another filing or tag for the period can take its place.
+      if (
+        typical !== null &&
+        isShareRow(row) &&
+        (row.value > typical * SHARES_SCALE_LIMIT || row.value < typical / SHARES_SCALE_LIMIT)
+      ) {
+        (row.value > 0 ? this.badShareEnds : this.zeroShareEnds).add(row.periodEnd);
+        this.badShareKeys.add(`${row.tag}|${row.periodEnd}`);
+        continue;
+      }
       const key = `${row.tag}|${row.unit}`;
       let idx = this.byTag.get(key);
       if (!idx) {
@@ -101,6 +144,11 @@ class AsOfStore {
           : { ...prev, firstFiled, firstVal },
       );
     }
+  }
+
+  /** True when the tag was filed for the period, even if every value was ignored. */
+  reported(tag: string, unit: string, end: string): boolean {
+    return this.get(tag, unit, end) !== null || this.badShareKeys.has(`${tag}|${end}`);
   }
 
   get(tag: string, unit: string, end: string): Hit | null {
@@ -180,10 +228,12 @@ function chooseTags(
       let best: Candidate | null = null;
       let bestCoverage = 0;
       for (const candidate of CONCEPTS[field]) {
-        const coverage = ends.filter((end) => {
-          const hit = store.get(candidate.tag, unit, end);
-          return hit !== null && (!positiveOnly || hit.val > 0);
-        }).length;
+        // Ignored share values still count, so a few scale errors do not move the whole series to another tag.
+        const coverage = ends.filter((end) =>
+          positiveOnly
+            ? (store.get(candidate.tag, unit, end)?.val ?? 0) > 0
+            : store.reported(candidate.tag, unit, end),
+        ).length;
         if (coverage > bestCoverage) {
           best = candidate;
           bestCoverage = coverage;
@@ -442,7 +492,23 @@ export function buildRecords(
     buildRecord(store, end, chosen, options, allowSeniorNotes),
   );
 
-  for (const record of records) record.issues.push(...validateRecord(record));
+  for (const record of records) {
+    if (store.badShareEnds.has(record.periodEnd)) {
+      record.issues.push(
+        issue(
+          "warn",
+          "SHARES_SCALE",
+          `sharesOutstanding: ignored a filed value for ${record.periodEnd} more than ${SHARES_SCALE_LIMIT}x from the company's typical count (unit scale error).`,
+        ),
+      );
+    }
+    if (store.zeroShareEnds.has(record.periodEnd)) {
+      record.issues.push(
+        issue("warn", "SHARES_ZERO", `sharesOutstanding: ignored a filed value of zero or less for ${record.periodEnd}.`),
+      );
+    }
+    record.issues.push(...validateRecord(record));
+  }
   validateSeries(records, new Date(options.asOf));
   validateShares(records);
   validateYearLabels(records);

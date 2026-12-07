@@ -468,3 +468,92 @@ describe("buildRecords: derived total liabilities", () => {
     );
   });
 });
+
+describe("buildRecords: share count scale errors (issue 29)", () => {
+  const shareRow = (end: string, value: number, filed: string): FactRow =>
+    iRow("CommonStockSharesOutstanding", end, value, filed, "shares");
+  const build = (rows: FactRow[], asOf = "2021-12-31") =>
+    buildRecords([...base(), ...rows], { asOf });
+  const typical = [shareRow(Y1, 351_000_000, F1), shareRow(Y3, 352_000_000, F3)];
+
+  it("keeps the earlier filed value when a later filing is 1,000,000x too small (PCAR)", () => {
+    const records = build([...typical, shareRow(Y2, 351_800_000, F2), shareRow(Y2, 351.8, F3)]);
+    expect(records[1]!.sharesOutstanding).toBe(351_800_000);
+    expect(records[1]!.provenance.sharesOutstanding!.filed).toBe(F2);
+    expect(codes(records[1]!)).toContain("SHARES_SCALE");
+    expect(codes(records[0]!)).not.toContain("SHARES_SCALE");
+  });
+
+  it("uses the later correction when the first filing is 1,000x too small (WSM, BALL)", () => {
+    const records = build([...typical, shareRow(Y2, 351_800, F2), shareRow(Y2, 351_800_000, F3)]);
+    expect(records[1]!.sharesOutstanding).toBe(351_800_000);
+    expect(records[1]!.provenance.sharesOutstanding!.firstFiled).toBe(F3);
+  });
+
+  it("rejects a value that is far too large (SHW)", () => {
+    const records = build([...typical, shareRow(Y2, 351_800_000_000, F2)]);
+    expect(records[1]!.sharesOutstanding).toBeNull();
+    expect(codes(records[1]!)).toContain("SHARES_SCALE");
+  });
+
+  it("leaves the field empty when no filed value is in range (MCD)", () => {
+    const records = build([...typical, shareRow(Y2, 351.8, F2)]);
+    expect(records[1]!.sharesOutstanding).toBeNull();
+    expect(codes(records[1]!)).toContain("SHARES_SCALE");
+  });
+
+  it("falls back to another share tag with a good value", () => {
+    const weighted: FactRow = { ...dRow("WeightedAverageNumberOfDilutedSharesOutstanding", Y2, 350_000_000, F2), unit: "shares" };
+    const records = build([...typical, shareRow(Y2, 351.8, F2), weighted]);
+    expect(records[1]!.sharesOutstanding).toBe(350_000_000);
+    expect(codes(records[1]!)).toContain("TAG_SWITCH");
+  });
+
+  it("leaves a real 50-for-1 change alone", () => {
+    const records = build([shareRow(Y1, 28_000_000, F1), shareRow(Y2, 1_400_000_000, F2), shareRow(Y3, 1_390_000_000, F3)]);
+    expect(records.map((record) => record.sharesOutstanding)).toEqual([28_000_000, 1_400_000_000, 1_390_000_000]);
+    expect(records.flatMap(codes)).not.toContain("SHARES_SCALE");
+  });
+
+  it("judges the scale only from filings on or before the as-of date", () => {
+    const small = [shareRow(Y1, 3_510_000, F1), shareRow(Y2, 3_518_000, F2), shareRow(Y3, 3_520_000, F3)];
+    const later = ["2021", "2022", "2023", "2024", "2025", "2026", "2027", "2028", "2029", "2030"].map((year) =>
+      shareRow(`${year}-12-31`, 3_500_000_000, `${Number(year) + 1}-02-01`),
+    );
+    const records = build([...small, ...later]);
+    expect(records.map((record) => record.sharesOutstanding)).toEqual([3_510_000, 3_518_000, 3_520_000]);
+  });
+
+  it("reports a filed zero as a zero, not as a scale error (CRWD, CI)", () => {
+    const records = build([...typical, shareRow(Y2, 0, F2)]);
+    expect(records[1]!.sharesOutstanding).toBeNull();
+    expect(codes(records[1]!)).toContain("SHARES_ZERO");
+    expect(codes(records[1]!)).not.toContain("SHARES_SCALE");
+  });
+
+  it("keeps the good values when most filings are in thousands (COP, EG)", () => {
+    const thousands = ["2012-12-31", "2013-12-31", "2014-12-31", "2015-12-31"].map((end) => shareRow(end, 1_200_000, F1));
+    const records = build([...thousands, ...typical, shareRow(Y2, 351_800_000, F2)]);
+    expect(records.map((record) => record.sharesOutstanding)).toEqual([351_000_000, 351_800_000, 352_000_000]);
+  });
+
+  it("does not let sub-million thousands values set the reference (EG)", () => {
+    const thousands = ["2010-12-31", "2011-12-31", "2012-12-31", "2013-12-31", "2014-12-31", "2015-12-31", "2016-12-31", "2017-12-31", "2018-01-31", "2018-02-28", "2018-03-31", "2018-04-30"].map((end) => shareRow(end, 40_000, F1));
+    const records = build([...thousands, shareRow(Y1, 40_000_000, F1), shareRow(Y2, 40_100_000, F2), shareRow(Y3, 39_000_000, F3)]);
+    expect(records.map((record) => record.sharesOutstanding)).toEqual([40_000_000, 40_100_000, 39_000_000]);
+  });
+
+  it("leaves a real 1-for-200 reverse split alone (EXE)", () => {
+    const records = build([shareRow(Y1, 909_000_000, F1), shareRow(Y2, 4_546_000, F2), shareRow(Y3, 915_000_000, F3)]);
+    expect(records[1]!.sharesOutstanding).toBe(4_546_000);
+  });
+
+  it("does not move the whole series to another tag because some values are bad (CI)", () => {
+    const weighted = ([[Y1, 300_000_000, F1], [Y2, 301_000_000, F2], [Y3, 302_000_000, F3]] as const).map(
+      ([end, value, filed]): FactRow => ({ ...dRow("WeightedAverageNumberOfDilutedSharesOutstanding", end, value, filed), unit: "shares" }),
+    );
+    const records = build([...weighted, shareRow(Y1, 0, F1), shareRow(Y2, 0, F2), shareRow(Y3, 352_000_000, F3)]);
+    expect(records.map((record) => record.sharesOutstanding)).toEqual([300_000_000, 301_000_000, 352_000_000]);
+    expect(codes(records[2]!)).not.toContain("TAG_SWITCH");
+  });
+});

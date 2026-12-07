@@ -20,7 +20,7 @@ This is a research tool, not advice. Benchmark everything against SPY. Free data
 3. **Scoring pipeline.**
    - 3a. Fundamentals only: **DONE 2026-12-01**, apart from verifying the first stored snapshot.
    - 3b. Valuation, momentum inputs and snapshots. Prices exist now. Plan: separate `valuation-1` methodology, sector percentile ranks of EBIT/EV, FCF/market cap and earnings yield, with the current `fundamentals-N` as a pass/fail filter. Needs the cover-page share count first. Annual flows only; every row shows data age. Decisions: `decisions.md`, section "Valuation and validation".
-   - 3c. Forward-test logging (moved ahead of the UI, owner 2026-12-06). Log picks daily (add signals when session 4 lands), with 1, 3 and 6 month returns. The 3 month return is the primary result. Benchmarks: SPY and the equal-weight scored universe.
+   - 3c. Forward-test logging (moved ahead of the UI, owner 2026-12-06). Log picks daily (add signals when session 4 lands), with 1, 3 and 6 month returns. The 3 month return is the primary result. Benchmarks: SPY and the equal-weight scored universe. Returns need the spin-off and dividend adjustment (known issue 31).
 4. Entry-trigger signals: momentum vs SPY, trend, volume, earnings-date flag.
 5. UI: ranked candidates table, company detail page, positions. Define the typed interface first and use fixtures if built early.
 6. Auth (single user). Can start now.
@@ -36,7 +36,6 @@ This is a research tool, not advice. Benchmark everything against SPY. Free data
 - The nightly job (`scripts/nightly.sh`: price sync, then backup) runs from Windows Task Scheduler at 7 pm local time (set up 2026-12-05). Watch the first weekday nights.
 - After each pass, report the likely delisted symbols and any symbol whose newest bar is older than SPY's (the job already logs the first).
 - `no_dilution` waits for the cover-page share count (decided 2026-12-06, known issue 33).
-- Fix share unit scale errors (known issue 29).
 - A nightly split sanity warning. For each new split, compare the raw price ratio with the split ratio. Warn when it is more than 25% off. About 30 lines, pure function, with tests. Reverse splits on the same day as a spin-off or merger will warn. That is expected.
 
 ## Unblocked by session 2

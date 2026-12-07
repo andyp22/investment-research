@@ -28,6 +28,7 @@ Dates are when the decision was recorded in the old CONTEXT.md. "Author" means a
 - **fin-ratios is used only for scoring math, never its fetchers.** Its EDGAR fetcher had a wrong host and mixed quarterly values into annual records.
 - **Piotroski and Altman Z' are our own code, not fin-ratios.** Owner confirmed 2026-11-28. Reason: fin-ratios inputs cannot express "unknown" (every Piotroski field is a required number, and Altman needs market cap). fin-ratios stays an option for moat and quality scores.
 - **Beneish is deferred.** It needs `ppGross` and `sgaExpense`, which are not in `NUMERIC_FIELDS`.
+- **Share count scale errors.** Owner approved 2026-12-07: use another filed value, or leave the field empty; never rescale a number. The reference is the 75th percentile of the company's share counts between 1 million and 100 billion, from filings on or before the as-of date. The limit is 500x, not the 100x first proposed, because EXE had a real 1-for-200 reverse split.
 
 ## Prices
 
