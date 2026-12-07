@@ -7,8 +7,8 @@ export interface Candidate {
   kind: PeriodKind;
 }
 
-const d = (tag: string): Candidate => ({ tag, kind: "duration" });
-const i = (tag: string): Candidate => ({ tag, kind: "instant" });
+const durationTag = (tag: string): Candidate => ({ tag, kind: "duration" });
+const instantTag = (tag: string): Candidate => ({ tag, kind: "instant" });
 
 /**
  * For each field, XBRL tags in priority order (us-gaap taxonomy).
@@ -22,102 +22,102 @@ export const CONCEPTS: Record<
   Candidate[]
 > = {
   revenue: [
-    d("Revenues"),
-    d("RevenueFromContractWithCustomerExcludingAssessedTax"),
-    d("RevenueFromContractWithCustomerIncludingAssessedTax"),
-    d("SalesRevenueNet"),
-    d("SalesRevenueGoodsNet"),
-    d("SalesRevenueServicesNet"),
+    durationTag("Revenues"),
+    durationTag("RevenueFromContractWithCustomerExcludingAssessedTax"),
+    durationTag("RevenueFromContractWithCustomerIncludingAssessedTax"),
+    durationTag("SalesRevenueNet"),
+    durationTag("SalesRevenueGoodsNet"),
+    durationTag("SalesRevenueServicesNet"),
     // Utilities that report one total of regulated + unregulated revenue (DTE, XEL).
-    d("RegulatedAndUnregulatedOperatingRevenue"),
+    durationTag("RegulatedAndUnregulatedOperatingRevenue"),
   ],
-  grossProfit: [d("GrossProfit")],
-  ebit: [d("OperatingIncomeLoss")],
+  grossProfit: [durationTag("GrossProfit")],
+  ebit: [durationTag("OperatingIncomeLoss")],
   ebt: [
-    d(
+    durationTag(
       "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
     ),
-    d(
+    durationTag(
       "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments",
     ),
   ],
   netIncome: [
-    d("NetIncomeLoss"),
-    d("ProfitLoss"),
-    d("NetIncomeLossAvailableToCommonStockholdersBasic"),
+    durationTag("NetIncomeLoss"),
+    durationTag("ProfitLoss"),
+    durationTag("NetIncomeLossAvailableToCommonStockholdersBasic"),
   ],
-  incomeTaxExpense: [d("IncomeTaxExpenseBenefit")],
+  incomeTaxExpense: [durationTag("IncomeTaxExpenseBenefit")],
   interestExpense: [
-    d("InterestExpense"),
-    d("InterestExpenseNonoperating"),
-    d("InterestExpenseDebt"),
-    d("InterestAndDebtExpense"),
+    durationTag("InterestExpense"),
+    durationTag("InterestExpenseNonoperating"),
+    durationTag("InterestExpenseDebt"),
+    durationTag("InterestAndDebtExpense"),
   ],
-  totalAssets: [i("Assets")],
+  totalAssets: [instantTag("Assets")],
   totalEquity: [
-    i("StockholdersEquity"),
-    i("StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"),
+    instantTag("StockholdersEquity"),
+    instantTag("StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"),
   ],
-  totalLiabilities: [i("Liabilities")],
+  totalLiabilities: [instantTag("Liabilities")],
   // Can legitimately be negative (accumulated deficit); no positive-only handling.
-  retainedEarnings: [i("RetainedEarningsAccumulatedDeficit")],
+  retainedEarnings: [instantTag("RetainedEarningsAccumulatedDeficit")],
   cash: [
-    i("CashAndCashEquivalentsAtCarryingValue"),
-    i("CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"),
-    i("Cash"),
+    instantTag("CashAndCashEquivalentsAtCarryingValue"),
+    instantTag("CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"),
+    instantTag("Cash"),
   ],
-  currentAssets: [i("AssetsCurrent")],
-  currentLiabilities: [i("LiabilitiesCurrent")],
+  currentAssets: [instantTag("AssetsCurrent")],
+  currentLiabilities: [instantTag("LiabilitiesCurrent")],
   // Cash outflows are reported as positive numbers in XBRL; we keep them positive.
   capex: [
-    d("PaymentsToAcquirePropertyPlantAndEquipment"),
-    d("PaymentsToAcquireProductiveAssets"),
-    d("PaymentsForCapitalImprovements"),
+    durationTag("PaymentsToAcquirePropertyPlantAndEquipment"),
+    durationTag("PaymentsToAcquireProductiveAssets"),
+    durationTag("PaymentsForCapitalImprovements"),
   ],
   depreciation: [
-    d("DepreciationDepletionAndAmortization"),
-    d("DepreciationAmortizationAndAccretionNet"),
-    d("DepreciationAndAmortization"),
-    d("Depreciation"),
+    durationTag("DepreciationDepletionAndAmortization"),
+    durationTag("DepreciationAmortizationAndAccretionNet"),
+    durationTag("DepreciationAndAmortization"),
+    durationTag("Depreciation"),
   ],
   operatingCashFlow: [
-    d("NetCashProvidedByUsedInOperatingActivities"),
-    d("NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"),
+    durationTag("NetCashProvidedByUsedInOperatingActivities"),
+    durationTag("NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"),
   ],
   accountsReceivable: [
-    i("AccountsReceivableNetCurrent"),
-    i("ReceivablesNetCurrent"),
+    instantTag("AccountsReceivableNetCurrent"),
+    instantTag("ReceivablesNetCurrent"),
   ],
   dividendsPaid: [
-    d("PaymentsOfDividends"),
-    d("PaymentsOfDividendsCommonStock"),
+    durationTag("PaymentsOfDividends"),
+    durationTag("PaymentsOfDividendsCommonStock"),
   ],
   // Balance-sheet-date share count first; weighted average only as a fallback.
   sharesOutstanding: [
-    i("CommonStockSharesOutstanding"),
-    d("WeightedAverageNumberOfDilutedSharesOutstanding"),
-    d("WeightedAverageNumberOfSharesOutstandingBasic"),
+    instantTag("CommonStockSharesOutstanding"),
+    durationTag("WeightedAverageNumberOfDilutedSharesOutstanding"),
+    durationTag("WeightedAverageNumberOfSharesOutstandingBasic"),
   ],
 };
 
 export const GROSS_PROFIT_COST_TAGS: Candidate[] = [
-  d("CostOfRevenue"),
-  d("CostOfGoodsAndServicesSold"),
-  d("CostOfGoodsSold"),
+  durationTag("CostOfRevenue"),
+  durationTag("CostOfGoodsAndServicesSold"),
+  durationTag("CostOfGoodsSold"),
 ];
 
 export const DEBT = {
   longTermNoncurrent: [
-    i("LongTermDebtNoncurrent"),
-    i("LongTermDebtAndCapitalLeaseObligations"),
+    instantTag("LongTermDebtNoncurrent"),
+    instantTag("LongTermDebtAndCapitalLeaseObligations"),
   ],
   /** Total long-term debt INCLUDING current maturities. Used only when no noncurrent figure exists. */
-  longTermTotal: [i("LongTermDebt")],
+  longTermTotal: [instantTag("LongTermDebt")],
   /** Total current debt (short-term borrowings + current maturities), when reported as one number. */
-  currentTotal: [i("DebtCurrent")],
-  currentPortion: [i("LongTermDebtCurrent")],
-  commercialPaper: [i("CommercialPaper")],
-  shortTermBorrowings: [i("ShortTermBorrowings")],
+  currentTotal: [instantTag("DebtCurrent")],
+  currentPortion: [instantTag("LongTermDebtCurrent")],
+  commercialPaper: [instantTag("CommercialPaper")],
+  shortTermBorrowings: [instantTag("ShortTermBorrowings")],
 };
 
 export const UNIT_FOR: Partial<Record<NumericField, string>> = {

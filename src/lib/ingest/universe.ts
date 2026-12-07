@@ -40,7 +40,7 @@ export async function ingestUniverse(
   const keptCompanyIds: number[] = [];
   const today = new Date().toISOString().slice(0, 10);
 
-  for (const [n, entry] of entries.entries()) {
+  for (const [position, entry] of entries.entries()) {
     try {
       const cik =
         entry.cik ?? (await client.lookupTicker(entry.ticker))?.cik ?? null;
@@ -102,11 +102,11 @@ export async function ingestUniverse(
 
       keptCompanyIds.push(row.id);
       result.loaded++;
-      if ((n + 1) % 25 === 0) log(`  universe: ${n + 1}/${entries.length}`);
-    } catch (e) {
+      if ((position + 1) % 25 === 0) log(`  universe: ${position + 1}/${entries.length}`);
+    } catch (error) {
       result.failed.push({
         ticker: entry.ticker,
-        error: e instanceof Error ? e.message : String(e),
+        error: error instanceof Error ? error.message : String(error),
       });
     }
   }

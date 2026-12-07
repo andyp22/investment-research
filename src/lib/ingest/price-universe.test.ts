@@ -33,7 +33,7 @@ const unusableNewest = (ticker: string): PriceUniverseCandidate => ({
 });
 
 const codeFor = (result: { dropped: { ticker: string; code: string }[] }, ticker: string) =>
-  result.dropped.find((d) => d.ticker === ticker)?.code;
+  result.dropped.find((dropped) => dropped.ticker === ticker)?.code;
 
 describe("selectPriceUniverse: eligibility", () => {
   const result = selectPriceUniverse([
@@ -66,7 +66,7 @@ describe("selectPriceUniverse: eligibility", () => {
     expect(codeFor(result, "NONE")).toBe("NO_RECORDS");
     expect(codeFor(result, "BROKEN")).toBe("NEWEST_UNUSABLE");
     expect(codeFor(result, "SKIPPED")).toBe("ROUTE_EXCLUDED");
-    expect(result.dropped.find((d) => d.ticker === "BROKEN")?.detail).toContain(
+    expect(result.dropped.find((dropped) => dropped.ticker === "BROKEN")?.detail).toContain(
       "MISSING_NET_INCOME",
     );
   });
@@ -84,7 +84,7 @@ describe("selectPriceUniverse: always kept", () => {
       company("EMPTY", 0, { hasOpenPosition: true }),
     ]);
     expect(result.tickers).toEqual(["EMPTY", "HELD", "SPY"]);
-    expect(result.alerts.map((a) => a.code)).toEqual([
+    expect(result.alerts.map((alert) => alert.code)).toEqual([
       "POSITION_NOT_SCORABLE",
       "POSITION_NOT_SCORABLE",
     ]);
@@ -142,10 +142,10 @@ describe("selectPriceUniverse: budget guard", () => {
 
   it("with the defaults, a 500-company universe leaves a reserve of 5 and drops the shortest histories", () => {
     // Mirrors the real shape: 3 companies with no records, two with 3 records, the rest with 10.
-    const universe = Array.from({ length: 500 }, (_, k) => {
-      const ticker = `T${String(k).padStart(3, "0")}`;
-      if (k < 3) return company(ticker, 0);
-      if (k === 3 || k === 4) return company(ticker, 3);
+    const universe = Array.from({ length: 500 }, (_, position) => {
+      const ticker = `T${String(position).padStart(3, "0")}`;
+      if (position < 3) return company(ticker, 0);
+      if (position === 3 || position === 4) return company(ticker, 3);
       return company(ticker, 10);
     });
     const result = selectPriceUniverse(universe);
@@ -170,6 +170,6 @@ describe("selectPriceUniverse: alerts", () => {
     };
     const result = selectPriceUniverse([stale]);
     expect(result.tickers).toEqual(["CLX", "SPY"]);
-    expect(result.alerts.map((a) => `${a.ticker}:${a.code}`)).toEqual(["CLX:STALE_SERIES"]);
+    expect(result.alerts.map((alert) => `${alert.ticker}:${alert.code}`)).toEqual(["CLX:STALE_SERIES"]);
   });
 });

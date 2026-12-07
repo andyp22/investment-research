@@ -7,12 +7,12 @@ import type { CompanyFacts } from "./types";
 
 const build = (facts: CompanyFacts, asOf = "2021-03-01") =>
   buildRecords(factsToRows(facts), { asOf });
-const codes = (r: { issues: { code: string }[] }) =>
-  r.issues.map((i) => i.code);
+const codes = (record: { issues: { code: string }[] }) =>
+  record.issues.map((issue) => issue.code);
 
 describe("validation", () => {
   it("flags gross profit above revenue as an error and makes the record unusable", () => {
-    const [r] = build(
+    const [record] = build(
       makeFacts({
         Revenues: usd(dur("2020-12-31", 100, "2021-02-01")),
         NetIncomeLoss: usd(dur("2020-12-31", 10, "2021-02-01")),
@@ -20,19 +20,19 @@ describe("validation", () => {
         Assets: usd(inst("2020-12-31", 500, "2021-02-01")),
       }),
     );
-    expect(r!.usable).toBe(false);
-    expect(codes(r!)).toContain("GROSS_PROFIT_EXCEEDS_REVENUE");
+    expect(record!.usable).toBe(false);
+    expect(codes(record!)).toContain("GROSS_PROFIT_EXCEEDS_REVENUE");
   });
 
   it("flags records with no total assets", () => {
-    const [r] = build(
+    const [record] = build(
       makeFacts({
         Revenues: usd(dur("2020-12-31", 100, "2021-02-01")),
         NetIncomeLoss: usd(dur("2020-12-31", 10, "2021-02-01")),
       }),
     );
-    expect(r!.usable).toBe(false);
-    expect(codes(r!)).toContain("MISSING_TOTAL_ASSETS");
+    expect(record!.usable).toBe(false);
+    expect(codes(record!)).toContain("MISSING_TOTAL_ASSETS");
   });
 
   it("warns about a missing fiscal year", () => {
@@ -64,7 +64,7 @@ describe("validation", () => {
 describe("toFinRatiosSeries", () => {
   it("returns oldest-first usable records with string years and no null fields", () => {
     const series = toFinRatiosSeries(build(appleLikeFacts()));
-    expect(series.map((s) => s.year)).toEqual(["2018", "2019", "2020"]);
+    expect(series.map((entry) => entry.year)).toEqual(["2018", "2019", "2020"]);
     expect("capex" in series[0]!).toBe(false);
     expect(series[0]!.netIncome).toBe(59_531e6);
   });
@@ -89,6 +89,6 @@ describe("toFinRatiosSeries", () => {
       ),
     );
     expect(series).toHaveLength(2);
-    expect(series.some((s) => "sharesOutstanding" in s)).toBe(false);
+    expect(series.some((entry) => "sharesOutstanding" in entry)).toBe(false);
   });
 });

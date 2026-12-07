@@ -32,7 +32,7 @@ export interface Scorability {
 type RecordLike = Pick<AnnualRecord, "periodEnd" | "usable" | "issues">;
 
 export function assessScorability(records: RecordLike[]): Scorability {
-  const usableRecords = records.filter((r) => r.usable).length;
+  const usableRecords = records.filter((record) => record.usable).length;
   const newest = records[records.length - 1];
   if (!newest) {
     return {
@@ -47,8 +47,8 @@ export function assessScorability(records: RecordLike[]): Scorability {
 
   if (!newest.usable) {
     const errors = newest.issues
-      .filter((i) => i.level === "error")
-      .map((i) => i.code)
+      .filter((issue) => issue.level === "error")
+      .map((issue) => issue.code)
       .join(", ");
     return {
       ...base,
@@ -58,7 +58,7 @@ export function assessScorability(records: RecordLike[]): Scorability {
     };
   }
 
-  const stale = newest.issues.find((i) => i.code === "STALE_SERIES");
+  const stale = newest.issues.find((issue) => issue.code === "STALE_SERIES");
   if (stale) {
     return {
       ...base,

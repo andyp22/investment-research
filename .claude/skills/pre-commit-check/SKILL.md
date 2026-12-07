@@ -10,7 +10,7 @@ Follow these steps in order.
 
 1. Run `git status` and `git diff --staged --name-only`.
 2. Stop if nothing is staged. Tell the owner.
-3. Run `pnpm verify` (tests and typecheck).
+3. Run `pnpm verify` (tests, typecheck and lint).
 4. Run the linter if the project has one.
 5. Search staged TypeScript files for one-letter variable names.
 6. Report each failure with file and line.

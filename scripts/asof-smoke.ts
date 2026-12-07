@@ -10,17 +10,17 @@ import { db, pool, schema } from "../src/lib/db";
 import { latestFirstFiled } from "../src/lib/sec/asof";
 import { getRecordsAsOf } from "../src/lib/sec/asof-db";
 
-const M = (v: number | null) => (v === null ? "null" : (v / 1e6).toFixed(0));
+const toMillions = (value: number | null) => (value === null ? "null" : (value / 1e6).toFixed(0));
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const tagPolicy = args.includes("--strict") ? "strict" : "fallback";
-  const given = args.filter((a) => !a.startsWith("--"));
-  const dates = given.filter((a) => DATE.test(a));
+  const given = args.filter((argument) => !argument.startsWith("--"));
+  const dates = given.filter((argument) => DATE.test(argument));
   const tickers = given
-    .filter((a) => !DATE.test(a))
-    .map((t) => t.toUpperCase());
+    .filter((argument) => !DATE.test(argument))
+    .map((ticker) => ticker.toUpperCase());
   const today = new Date().toISOString().slice(0, 10);
   const useDates = dates.length ? dates : ["2019-12-31", "2022-12-31", today];
   const useTickers = tickers.length ? tickers : ["AAPL", "JPM", "COST"];
@@ -49,40 +49,40 @@ async function main(): Promise<void> {
         `\n=== ${ticker} as of ${asOf} (${tagPolicy}) : ${records.length} records ===`,
       );
       console.table(
-        records.map((r) => ({
-          periodEnd: r.periodEnd,
-          rev$M: M(r.revenue),
-          ni$M: M(r.netIncome),
-          assets$M: M(r.totalAssets),
-          cash$M: M(r.cash),
-          cashTag: r.provenance.cash?.tags[0]?.slice(0, 24) ?? "-",
+        records.map((record) => ({
+          periodEnd: record.periodEnd,
+          rev$M: toMillions(record.revenue),
+          ni$M: toMillions(record.netIncome),
+          assets$M: toMillions(record.totalAssets),
+          cash$M: toMillions(record.cash),
+          cashTag: record.provenance.cash?.tags[0]?.slice(0, 24) ?? "-",
           shares_M:
-            r.sharesOutstanding === null
+            record.sharesOutstanding === null
               ? "null"
-              : (r.sharesOutstanding / 1e6).toFixed(0),
-          usableFrom: latestFirstFiled(r, [
+              : (record.sharesOutstanding / 1e6).toFixed(0),
+          usableFrom: latestFirstFiled(record, [
             "revenue",
             "netIncome",
             "totalAssets",
           ]),
-          usable: r.usable,
-          issues: r.issues.map((i) => i.code).join(","),
+          usable: record.usable,
+          issues: record.issues.map((issue) => issue.code).join(","),
         })),
       );
       // Look-ahead check: nothing in the output may come from a filing after asOf.
-      for (const r of records)
-        for (const [field, p] of Object.entries(r.provenance))
-          if (p && (p.filed > asOf || p.firstFiled > asOf))
+      for (const record of records)
+        for (const [field, provenance] of Object.entries(record.provenance))
+          if (provenance && (provenance.filed > asOf || provenance.firstFiled > asOf))
             console.log(
-              `LEAK: ${r.periodEnd} ${field} filed ${p.filed} / first ${p.firstFiled} > ${asOf}`,
+              `LEAK: ${record.periodEnd} ${field} filed ${provenance.filed} / first ${provenance.firstFiled} > ${asOf}`,
             );
     }
   }
 }
 
 main()
-  .catch((e) => {
-    console.error(e);
+  .catch((error) => {
+    console.error(error);
     process.exitCode = 1;
   })
   .finally(() => pool.end());

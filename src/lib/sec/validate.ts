@@ -8,17 +8,17 @@ const issue = (
 ): Issue => ({ level, code, message });
 
 /** Sanity checks on a single record. These catch mismatched-period data like what we saw from the library. */
-export function validateRecord(r: AnnualRecord): Issue[] {
+export function validateRecord(record: AnnualRecord): Issue[] {
   const out: Issue[] = [];
-  if (r.totalAssets === null)
+  if (record.totalAssets === null)
     out.push(issue("error", "MISSING_TOTAL_ASSETS", "Total assets not found."));
-  else if (r.totalAssets <= 0)
+  else if (record.totalAssets <= 0)
     out.push(
       issue("error", "NONPOSITIVE_ASSETS", "Total assets is zero or negative."),
     );
-  if (r.netIncome === null)
+  if (record.netIncome === null)
     out.push(issue("error", "MISSING_NET_INCOME", "Net income not found."));
-  if (r.revenue === null) {
+  if (record.revenue === null) {
     out.push(
       issue(
         "warn",
@@ -26,16 +26,16 @@ export function validateRecord(r: AnnualRecord): Issue[] {
         "Revenue not found (normal for banks and insurers, which need separate handling).",
       ),
     );
-  } else if (r.revenue <= 0) {
+  } else if (record.revenue <= 0) {
     out.push(
       issue("warn", "NONPOSITIVE_REVENUE", "Revenue is zero or negative."),
     );
   }
 
   if (
-    r.revenue !== null &&
-    r.grossProfit !== null &&
-    r.grossProfit > r.revenue
+    record.revenue !== null &&
+    record.grossProfit !== null &&
+    record.grossProfit > record.revenue
   ) {
     out.push(
       issue(
@@ -46,10 +46,10 @@ export function validateRecord(r: AnnualRecord): Issue[] {
     );
   }
   if (
-    r.revenue !== null &&
-    r.revenue > 0 &&
-    r.netIncome !== null &&
-    r.netIncome > r.revenue
+    record.revenue !== null &&
+    record.revenue > 0 &&
+    record.netIncome !== null &&
+    record.netIncome > record.revenue
   ) {
     out.push(
       issue(
@@ -59,7 +59,7 @@ export function validateRecord(r: AnnualRecord): Issue[] {
       ),
     );
   }
-  if (r.revenue !== null && r.ebit !== null && r.ebit > r.revenue) {
+  if (record.revenue !== null && record.ebit !== null && record.ebit > record.revenue) {
     out.push(
       issue(
         "error",
@@ -69,9 +69,9 @@ export function validateRecord(r: AnnualRecord): Issue[] {
     );
   }
   if (
-    r.totalAssets !== null &&
-    r.currentAssets !== null &&
-    r.currentAssets > r.totalAssets
+    record.totalAssets !== null &&
+    record.currentAssets !== null &&
+    record.currentAssets > record.totalAssets
   ) {
     out.push(
       issue(
@@ -81,15 +81,15 @@ export function validateRecord(r: AnnualRecord): Issue[] {
       ),
     );
   }
-  if (r.totalAssets !== null && r.cash !== null && r.cash > r.totalAssets) {
+  if (record.totalAssets !== null && record.cash !== null && record.cash > record.totalAssets) {
     out.push(
       issue("error", "CASH_EXCEEDS_ASSETS", "Cash exceeds total assets."),
     );
   }
   if (
-    r.totalAssets !== null &&
-    r.totalEquity !== null &&
-    r.totalEquity > r.totalAssets
+    record.totalAssets !== null &&
+    record.totalEquity !== null &&
+    record.totalEquity > record.totalAssets
   ) {
     out.push(
       issue("error", "EQUITY_EXCEEDS_ASSETS", "Equity exceeds total assets."),
@@ -100,9 +100,9 @@ export function validateRecord(r: AnnualRecord): Issue[] {
 
 /** Checks that compare neighbouring years, or the series against today's date. */
 export function validateSeries(records: AnnualRecord[], asOf: Date): void {
-  for (let k = 1; k < records.length; k++) {
-    const prev = records[k - 1]!;
-    const cur = records[k]!;
+  for (let position = 1; position < records.length; position++) {
+    const prev = records[position - 1]!;
+    const cur = records[position]!;
     const gap = daysBetween(prev.periodEnd, cur.periodEnd);
     if (gap > 400) {
       cur.issues.push(

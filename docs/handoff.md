@@ -10,7 +10,7 @@ Keep it under 60 lines. Finished items move to the changelog. Design facts live 
 - The nightly job runs from Windows Task Scheduler (`InvestmentNightly`, 7 pm local): `scripts/nightly.sh` runs database up, price sync, SEC facts refresh, snapshot, then backup. Only a short weekend run has been seen (requested 2, backup OK) [owner-reported log]. The facts refresh and snapshot steps have not run live. No full weekday pass yet.
 - Earlier in this day: test database, large test suite, eight bugs fixed test first, backup identity fix. Details: `CHANGELOG.md` 2026-12-06. Unit tests 985, integration tests 123 passed [verified]. The backup row check was only tested with stubbed docker and pnpm.
 - Backup incident: four backups from 2026-12-05 (stamps 195304, 195658, 195720, 200005) held a stale empty database; the owner deleted them [owner-reported]. Kept: 162108, 194904, 231410, 233110. Docker Desktop's WSL integration is off [owner-reported]. `backup-db.sh` refuses on an identity mismatch.
-- Git: branch `ci/known-issues-first-pass`. The fixes for issues 43 and 45 are committed (777dc16, 8c376cb) [verified: `git log`]. Staged, not committed: `decisions.md`, `handoff.md`, `known-issues.md`, `roadmap.md`, `status.md`. The pull request to main is open [owner-reported].
+- Git: branch `ci/known-issues-first-pass`. The fixes for issues 43 and 45 are committed (777dc16, 8c376cb) [verified: `git log`]. Those docs were committed as 75984d3 [verified: `git log`]. The pull request to main is open [owner-reported].
 - This part of the session wrote no code and ran no tests. The `investment-expert` agent reviewed the repo (read only, ran no code) (report not kept). Its literature claims: McLean and Pontiff, Israel and Moskowitz, Kaminski and Lo checked by abstract [verified]; others [unchecked]; sample-size arithmetic [inferred].
 - Nothing past scoring is built. Screener, auth, SnapTrade, backtests, and AWS have not started.
 
@@ -48,7 +48,7 @@ Keep it under 60 lines. Finished items move to the changelog. Design facts live 
 ## Open items
 
 - Data gaps: issues 13, 24, 26. Share scale errors: 29. CRWD tag mix: 30. 11 companies keep a share step (32).
-- Unfixed: issues 37 to 41 (split fraction tolerance, SIC routing, no response validation or Zod, dry run message, redundant line). Backup script nits: 46, 47. Lint fails (issue 48).
+- Unfixed: issues 37 to 40 (split fraction tolerance, SIC routing, no response validation or Zod, dry run message). Issues 41 and 46 to 48 are fixed; `pnpm verify` now runs lint (988 unit tests).
 - Financials and real estate have no scoring model. `universe_members.added_on` is null. CLX and FERG show STALE_SERIES (issue 14).
 
 ## Check first next session

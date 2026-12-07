@@ -20,10 +20,10 @@ import { isAnnualFact } from "../src/lib/sec/annual";
 import { TRACKED_TAGS, factsToRows } from "../src/lib/sec/rows";
 import type { CompanyFacts, SecFact } from "../src/lib/sec/types";
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const pad10 = (cik: number) => String(cik).padStart(10, "0");
 
-async function getJson(url: string): Promise<{ status: number; body: any }> {
+async function getJson(url: string): Promise<{ status: number; body: unknown }> {
   const ua = process.env.SEC_USER_AGENT;
   if (!ua) throw new Error("SEC_USER_AGENT is not set");
   const res = await fetch(url, {
@@ -33,10 +33,10 @@ async function getJson(url: string): Promise<{ status: number; body: any }> {
   return { status: res.status, body: await res.json() };
 }
 
-function countBy<T>(items: T[], key: (t: T) => string): [string, number][] {
-  const m = new Map<string, number>();
-  for (const i of items) m.set(key(i), (m.get(key(i)) ?? 0) + 1);
-  return [...m.entries()].sort((a, b) => b[1] - a[1]);
+function countBy<T>(items: T[], key: (item: T) => string): [string, number][] {
+  const counts = new Map<string, number>();
+  for (const item of items) counts.set(key(item), (counts.get(key(item)) ?? 0) + 1);
+  return [...counts.entries()].sort((first, second) => second[1] - first[1]);
 }
 
 function diagnose(ticker: string, facts: CompanyFacts): void {
@@ -57,22 +57,22 @@ function diagnose(ticker: string, facts: CompanyFacts): void {
   let annualDuration = 0;
   for (const concept of Object.values(gaap))
     for (const list of Object.values(concept.units))
-      for (const f of list) {
-        all.push(f);
-        if (isAnnualFact(f, "duration")) annualDuration++;
+      for (const fact of list) {
+        all.push(fact);
+        if (isAnnualFact(fact, "duration")) annualDuration++;
       }
   console.log(`  us-gaap facts: ${all.length}`);
   console.log(
-    `  forms: ${countBy(all, (f) => f.form)
+    `  forms: ${countBy(all, (fact) => fact.form)
       .slice(0, 8)
-      .map(([f, n]) => `${f}=${n}`)
+      .map(([form, count]) => `${form}=${count}`)
       .join(", ")}`,
   );
   console.log(`  annual 10-K duration facts (any tag): ${annualDuration}`);
   const rows = factsToRows(facts);
   console.log(`  rows factsToRows() would store: ${rows.length}`);
   console.log(
-    `  distinct tracked tags among them: ${new Set(rows.map((r) => r.tag)).size} of ${TRACKED_TAGS.length}`,
+    `  distinct tracked tags among them: ${new Set(rows.map((row) => row.tag)).size} of ${TRACKED_TAGS.length}`,
   );
 }
 
@@ -89,13 +89,13 @@ function tagSearch(facts: CompanyFacts, pattern: RegExp): void {
   for (const [tag, concept] of Object.entries(facts.facts["us-gaap"] ?? {})) {
     if (!pattern.test(tag)) continue;
     for (const [unit, list] of Object.entries(concept.units)) {
-      const annual = list.filter((f) => isAnnualFact(f, "duration"));
+      const annual = list.filter((fact) => isAnnualFact(fact, "duration"));
       if (annual.length === 0) continue;
-      const ends = new Set(annual.map((f) => f.end));
+      const ends = new Set(annual.map((fact) => fact.end));
       const newestEnd = [...ends].sort().at(-1)!;
       const atNewest = annual
-        .filter((f) => f.end === newestEnd)
-        .sort((a, b) => (a.filed < b.filed ? 1 : -1))[0]!;
+        .filter((fact) => fact.end === newestEnd)
+        .sort((first, second) => (first.filed < second.filed ? 1 : -1))[0]!;
       out.push({
         tag,
         tracked: tracked.has(tag),
@@ -107,9 +107,9 @@ function tagSearch(facts: CompanyFacts, pattern: RegExp): void {
     }
   }
   out.sort(
-    (a, b) =>
-      (a.newestEnd < b.newestEnd ? 1 : a.newestEnd > b.newestEnd ? -1 : 0) ||
-      Math.abs(b.newestVal) - Math.abs(a.newestVal),
+    (first, second) =>
+      (first.newestEnd < second.newestEnd ? 1 : first.newestEnd > second.newestEnd ? -1 : 0) ||
+      Math.abs(second.newestVal) - Math.abs(first.newestVal),
   );
   if (out.length === 0)
     console.log("  no matching tags with annual 10-K values");
@@ -119,11 +119,11 @@ function tagSearch(facts: CompanyFacts, pattern: RegExp): void {
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const tagArg = args
-    .find((a) => a.startsWith("--tags="))
+    .find((argument) => argument.startsWith("--tags="))
     ?.slice("--tags=".length);
   const tickers = args
-    .filter((a) => !a.startsWith("--"))
-    .map((t) => t.toUpperCase());
+    .filter((argument) => !argument.startsWith("--"))
+    .map((ticker) => ticker.toUpperCase());
   if (tickers.length === 0) throw new Error("Give at least one ticker");
   const pattern = tagArg ? new RegExp(tagArg, "i") : null;
 
@@ -134,7 +134,7 @@ async function main(): Promise<void> {
 
   for (const ticker of tickers) {
     console.log(`\n=== ${ticker} ===`);
-    const co = companies.find((c) => c.ticker === ticker);
+    const co = companies.find((candidate) => candidate.ticker === ticker);
     if (!co) {
       console.log("  not in companies table");
       continue;
@@ -155,8 +155,8 @@ async function main(): Promise<void> {
 }
 
 main()
-  .catch((e) => {
-    console.error(e);
+  .catch((error) => {
+    console.error(error);
     process.exitCode = 1;
   })
   .finally(() => pool.end());

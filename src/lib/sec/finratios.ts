@@ -11,18 +11,18 @@ export type FinRatiosAnnual = { year: string } & Partial<
  */
 export function toFinRatiosSeries(records: AnnualRecord[]): FinRatiosAnnual[] {
   // A split distorts every record on the other side of it, so one flag poisons the whole series.
-  const sharesUnreliable = records.some((r) =>
-    r.issues.some((i) => i.code === "SHARES_JUMP"),
+  const sharesUnreliable = records.some((record) =>
+    record.issues.some((issue) => issue.code === "SHARES_JUMP"),
   );
   return records
-    .filter((r) => r.usable)
-    .sort((a, b) => (a.periodEnd < b.periodEnd ? -1 : 1))
-    .map((r) => {
-      const out: FinRatiosAnnual = { year: String(r.year) };
-      for (const f of NUMERIC_FIELDS) {
-        if (f === "sharesOutstanding" && sharesUnreliable) continue;
-        const v = r[f];
-        if (v !== null) out[f] = v;
+    .filter((record) => record.usable)
+    .sort((first, second) => (first.periodEnd < second.periodEnd ? -1 : 1))
+    .map((record) => {
+      const out: FinRatiosAnnual = { year: String(record.year) };
+      for (const field of NUMERIC_FIELDS) {
+        if (field === "sharesOutstanding" && sharesUnreliable) continue;
+        const value = record[field];
+        if (value !== null) out[field] = value;
       }
       return out;
     });

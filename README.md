@@ -62,7 +62,7 @@ Work so far covers data ingestion and a fundamentals-only quality score. The scr
 
    ```bash
    pnpm dev       # http://localhost:3000
-   pnpm verify    # tests and typecheck
+   pnpm verify    # tests, typecheck and lint
    ```
 
 ## Backup and restore
@@ -134,7 +134,7 @@ Tests are written test first. Every test must be able to fail, and a bug claim n
 | Command | What it runs | Needs Docker |
 | --- | --- | --- |
 | `pnpm test` | Unit tests. Skips `*.integration.test.ts`. | No |
-| `pnpm verify` | Unit tests and the typecheck. | No |
+| `pnpm verify` | Unit tests, the typecheck and lint. | No |
 | `pnpm test:coverage` | Unit tests with a coverage report for `src/lib`. HTML is in `coverage/`. | No |
 | `pnpm test:integration` | Integration tests against the test database. | Yes |
 

@@ -65,37 +65,37 @@ class AsOfStore {
   private byTag = new Map<string, Map<string, Hit>>();
 
   constructor(rows: FactRow[], asOf: string) {
-    for (const r of rows) {
-      if (r.filedDate > asOf) continue; // not public yet
-      const key = `${r.tag}|${r.unit}`;
+    for (const row of rows) {
+      if (row.filedDate > asOf) continue; // not public yet
+      const key = `${row.tag}|${row.unit}`;
       let idx = this.byTag.get(key);
       if (!idx) {
         idx = new Map();
         this.byTag.set(key, idx);
       }
       const hit: Hit = {
-        val: r.value,
-        tag: r.tag,
-        end: r.periodEnd,
-        filed: r.filedDate,
-        firstFiled: r.filedDate,
-        accn: r.accn,
-        firstVal: r.value,
+        val: row.value,
+        tag: row.tag,
+        end: row.periodEnd,
+        filed: row.filedDate,
+        firstFiled: row.filedDate,
+        accn: row.accn,
+        firstVal: row.value,
       };
-      const prev = idx.get(r.periodEnd);
+      const prev = idx.get(row.periodEnd);
       if (!prev) {
-        idx.set(r.periodEnd, hit);
+        idx.set(row.periodEnd, hit);
         continue;
       }
       // Latest filing wins (restatements); earliest filing date is remembered as firstFiled.
       const isNewer =
-        r.filedDate > prev.filed ||
-        (r.filedDate === prev.filed && r.accn > prev.accn);
-      const isEarliest = r.filedDate < prev.firstFiled;
-      const firstFiled = isEarliest ? r.filedDate : prev.firstFiled;
-      const firstVal = isEarliest ? r.value : prev.firstVal;
+        row.filedDate > prev.filed ||
+        (row.filedDate === prev.filed && row.accn > prev.accn);
+      const isEarliest = row.filedDate < prev.firstFiled;
+      const firstFiled = isEarliest ? row.filedDate : prev.firstFiled;
+      const firstVal = isEarliest ? row.value : prev.firstVal;
       idx.set(
-        r.periodEnd,
+        row.periodEnd,
         isNewer
           ? { ...hit, firstFiled, firstVal }
           : { ...prev, firstFiled, firstVal },
@@ -109,17 +109,17 @@ class AsOfStore {
 
   /** First candidate in priority order with a value for this exact period end. */
   find(candidates: Candidate[], unit: string, end: string): Hit | null {
-    for (const c of candidates) {
-      const h = this.get(c.tag, unit, end);
-      if (h) return h;
+    for (const candidate of candidates) {
+      const hit = this.get(candidate.tag, unit, end);
+      if (hit) return hit;
     }
     return null;
   }
 
   ends(candidates: Candidate[], unit: string): string[] {
     const out = new Set<string>();
-    for (const c of candidates) {
-      const idx = this.byTag.get(`${c.tag}|${unit}`);
+    for (const candidate of candidates) {
+      const idx = this.byTag.get(`${candidate.tag}|${unit}`);
       if (idx) for (const end of idx.keys()) out.add(end);
     }
     return [...out];
@@ -132,11 +132,11 @@ class AsOfStore {
     end: string,
   ): Hit | null {
     let nonPositive: Hit | null = null;
-    for (const c of candidates) {
-      const h = this.get(c.tag, unit, end);
-      if (!h) continue;
-      if (h.val > 0) return h;
-      nonPositive ??= h;
+    for (const candidate of candidates) {
+      const hit = this.get(candidate.tag, unit, end);
+      if (!hit) continue;
+      if (hit.val > 0) return hit;
+      nonPositive ??= hit;
     }
     return nonPositive;
   }
@@ -149,13 +149,13 @@ const issue = (
 ): Issue => ({ level, code, message });
 
 function provenanceFrom(hits: Hit[], derived: boolean): Provenance {
-  const latest = hits.reduce((a, b) => (b.filed > a.filed ? b : a));
+  const latest = hits.reduce((newest, hit) => (hit.filed > newest.filed ? hit : newest));
   return {
-    tags: hits.map((h) => h.tag),
+    tags: hits.map((hit) => hit.tag),
     filed: latest.filed,
     // A combined value was only fully public once its last component was.
     firstFiled: hits.reduce(
-      (m, h) => (h.firstFiled > m ? h.firstFiled : m),
+      (newest, hit) => (hit.firstFiled > newest ? hit.firstFiled : newest),
       hits[0]!.firstFiled,
     ),
     accn: latest.accn,
@@ -179,13 +179,13 @@ function chooseTags(
     const pick = (positiveOnly: boolean): Candidate | null => {
       let best: Candidate | null = null;
       let bestCoverage = 0;
-      for (const c of CONCEPTS[field]) {
-        const coverage = ends.filter((e) => {
-          const h = store.get(c.tag, unit, e);
-          return h !== null && (!positiveOnly || h.val > 0);
+      for (const candidate of CONCEPTS[field]) {
+        const coverage = ends.filter((end) => {
+          const hit = store.get(candidate.tag, unit, end);
+          return hit !== null && (!positiveOnly || hit.val > 0);
         }).length;
         if (coverage > bestCoverage) {
-          best = c;
+          best = candidate;
           bestCoverage = coverage;
         }
       }
@@ -208,10 +208,10 @@ function findTotalDebt(
 ): { val: number; hits: Hit[] } | null {
   const hits: Hit[] = [];
   let total = 0;
-  const add = (h: Hit | null): void => {
-    if (h) {
-      hits.push(h);
-      total += h.val;
+  const add = (hit: Hit | null): void => {
+    if (hit) {
+      hits.push(hit);
+      total += hit.val;
     }
   };
   const noncurrent = store.find(DEBT.longTermNoncurrent, DEFAULT_UNIT, end);
@@ -238,7 +238,7 @@ function findTotalDebt(
 
 function emptyRecord(periodEnd: string): AnnualRecord {
   const values = {} as Record<NumericField, number | null>;
-  for (const f of NUMERIC_FIELDS) values[f] = null;
+  for (const field of NUMERIC_FIELDS) values[field] = null;
   return {
     ...values,
     periodEnd,
@@ -358,12 +358,12 @@ function buildRecord(
 /** Warn on a 2x or larger change in share count versus the last record that has one. */
 function validateShares(records: AnnualRecord[]): void {
   let last: { end: string; val: number } | null = null;
-  for (const r of records) {
-    if (r.sharesOutstanding === null || r.sharesOutstanding <= 0) continue;
+  for (const record of records) {
+    if (record.sharesOutstanding === null || record.sharesOutstanding <= 0) continue;
     if (last) {
-      const ratio = r.sharesOutstanding / last.val;
+      const ratio = record.sharesOutstanding / last.val;
       if (ratio >= 2 || ratio <= 0.5) {
-        r.issues.push(
+        record.issues.push(
           issue(
             "warn",
             "SHARES_JUMP",
@@ -372,25 +372,25 @@ function validateShares(records: AnnualRecord[]): void {
         );
       }
     }
-    last = { end: r.periodEnd, val: r.sharesOutstanding };
+    last = { end: record.periodEnd, val: record.sharesOutstanding };
   }
 }
 
 /** Two records with the same calendar-year label (e.g. 52/53-week years ending Jan 1 and Dec 30). */
 function validateYearLabels(records: AnnualRecord[]): void {
   const seen = new Map<number, string>();
-  for (const r of records) {
-    const first = seen.get(r.year);
+  for (const record of records) {
+    const first = seen.get(record.year);
     if (first) {
-      r.issues.push(
+      record.issues.push(
         issue(
           "warn",
           "DUPLICATE_YEAR_LABEL",
-          `Year label ${r.year} is also used by the record ending ${first}; key on periodEnd, not year.`,
+          `Year label ${record.year} is also used by the record ending ${first}; key on periodEnd, not year.`,
         ),
       );
     } else {
-      seen.set(r.year, r.periodEnd);
+      seen.set(record.year, record.periodEnd);
     }
   }
 }
@@ -416,12 +416,12 @@ export function buildRecords(
   const chosen = chooseTags(store, ends);
   const records = ends.map((end) => buildRecord(store, end, chosen, options));
 
-  for (const r of records) r.issues.push(...validateRecord(r));
+  for (const record of records) record.issues.push(...validateRecord(record));
   validateSeries(records, new Date(options.asOf));
   validateShares(records);
   validateYearLabels(records);
-  for (const r of records)
-    r.usable = !r.issues.some((i) => i.level === "error");
+  for (const record of records)
+    record.usable = !record.issues.some((issue) => issue.level === "error");
   return records;
 }
 
@@ -436,9 +436,9 @@ export function latestFirstFiled(
   fields: readonly NumericField[],
 ): string | null {
   let latest: string | null = null;
-  for (const f of fields) {
-    if (record[f] === null) continue;
-    const first = record.provenance[f]?.firstFiled;
+  for (const field of fields) {
+    if (record[field] === null) continue;
+    const first = record.provenance[field]?.firstFiled;
     if (first && (latest === null || first > latest)) latest = first;
   }
   return latest;

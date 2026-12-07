@@ -41,19 +41,19 @@ const finding = (
 ): Finding => ({ status, check, ticker, detail });
 
 const DAY = 86_400_000;
-const daysBetween = (a: string, b: string): number =>
-  (Date.parse(a) - Date.parse(b)) / DAY;
-const isSplit = (r: PriceRow): boolean => Math.abs(r.splitFactor - 1) > 1e-9;
+const daysBetween = (first: string, second: string): number =>
+  (Date.parse(first) - Date.parse(second)) / DAY;
+const isSplit = (row: PriceRow): boolean => Math.abs(row.splitFactor - 1) > 1e-9;
 /** Tiingo derives factors from rounded price ratios (AAPL 2014 comes back as 7.000007), so compare relatively. */
-const sameFactor = (a: number, b: number): boolean =>
-  Math.abs(a - b) <= 1e-4 * Math.abs(b);
+const sameFactor = (first: number, second: number): boolean =>
+  Math.abs(first - second) <= 1e-4 * Math.abs(second);
 
 /** Parse Tiingo's CSV by header name. Throws on an unexpected header (e.g. an error message body). */
 export function parseTiingoCsv(text: string): PriceRow[] {
   const lines = text.trim().split(/\r?\n/);
-  const header = (lines[0] ?? "").split(",").map((h) => h.trim());
+  const header = (lines[0] ?? "").split(",").map((name) => name.trim());
   const idx = new Map<string, number>(
-    header.map((h, i) => [h, i] as [string, number]),
+    header.map((name, position) => [name, position] as [string, number]),
   );
   for (const need of ["date", "close", "adjClose", "divCash", "splitFactor"]) {
     if (!idx.has(need)) {
@@ -67,13 +67,13 @@ export function parseTiingoCsv(text: string): PriceRow[] {
   const rows: PriceRow[] = [];
   for (const line of lines.slice(1)) {
     if (!line.trim()) continue;
-    const c = line.split(",");
+    const cells = line.split(",");
     const row: PriceRow = {
-      date: cell(c, "date").slice(0, 10),
-      close: Number(cell(c, "close")),
-      adjClose: Number(cell(c, "adjClose")),
-      divCash: Number(cell(c, "divCash")),
-      splitFactor: Number(cell(c, "splitFactor")),
+      date: cell(cells, "date").slice(0, 10),
+      close: Number(cell(cells, "close")),
+      adjClose: Number(cell(cells, "adjClose")),
+      divCash: Number(cell(cells, "divCash")),
+      splitFactor: Number(cell(cells, "splitFactor")),
     };
     if (
       !/^\d{4}-\d{2}-\d{2}$/.test(row.date) ||
@@ -85,7 +85,7 @@ export function parseTiingoCsv(text: string): PriceRow[] {
     }
     rows.push(row);
   }
-  return rows.sort((a, b) => (a.date < b.date ? -1 : 1));
+  return rows.sort((first, second) => (first.date < second.date ? -1 : 1));
 }
 
 /** Every expected split is present with the right date and factor; anything else is listed for review. */
@@ -97,26 +97,26 @@ export function checkSplits(
   const out: Finding[] = [];
   const actual = rows.filter(isSplit);
   const matched = new Set<string>();
-  for (const e of expected) {
-    const same = actual.find((a) => a.date === e.date);
+  for (const event of expected) {
+    const same = actual.find((candidate) => candidate.date === event.date);
     if (same) {
       matched.add(same.date);
-      if (sameFactor(same.splitFactor, e.factor)) {
+      if (sameFactor(same.splitFactor, event.factor)) {
         out.push(
           finding(
             "PASS",
             "split",
             ticker,
-            `${e.date} x${e.factor} as expected`,
+            `${event.date} x${event.factor} as expected`,
           ),
         );
-      } else if (sameFactor(same.splitFactor, 1 / e.factor)) {
+      } else if (sameFactor(same.splitFactor, 1 / event.factor)) {
         out.push(
           finding(
             "WARN",
             "split",
             ticker,
-            `${e.date} reported as ${same.splitFactor}, the inverse of ${e.factor}; the convention differs`,
+            `${event.date} reported as ${same.splitFactor}, the inverse of ${event.factor}; the convention differs`,
           ),
         );
       } else {
@@ -125,14 +125,14 @@ export function checkSplits(
             "FAIL",
             "split",
             ticker,
-            `${e.date}: expected factor ${e.factor}, got ${same.splitFactor}`,
+            `${event.date}: expected factor ${event.factor}, got ${same.splitFactor}`,
           ),
         );
       }
       continue;
     }
     const near = actual.find(
-      (a) => !matched.has(a.date) && Math.abs(daysBetween(a.date, e.date)) <= 5,
+      (candidate) => !matched.has(candidate.date) && Math.abs(daysBetween(candidate.date, event.date)) <= 5,
     );
     if (near) {
       matched.add(near.date);
@@ -141,7 +141,7 @@ export function checkSplits(
           "WARN",
           "split",
           ticker,
-          `expected ${e.date}, found ${near.date} (factor ${near.splitFactor})`,
+          `expected ${event.date}, found ${near.date} (factor ${near.splitFactor})`,
         ),
       );
     } else {
@@ -150,19 +150,19 @@ export function checkSplits(
           "FAIL",
           "split",
           ticker,
-          `expected split ${e.date} x${e.factor} is missing`,
+          `expected split ${event.date} x${event.factor} is missing`,
         ),
       );
     }
   }
-  for (const a of actual) {
-    if (!matched.has(a.date)) {
+  for (const candidate of actual) {
+    if (!matched.has(candidate.date)) {
       out.push(
         finding(
           "INFO",
           "split",
           ticker,
-          `unlisted split or distribution ${a.date} factor ${a.splitFactor}; verify manually`,
+          `unlisted split or distribution ${candidate.date} factor ${candidate.splitFactor}; verify manually`,
         ),
       );
     }
@@ -179,18 +179,18 @@ export function checkRawVsAdjusted(
   rows: PriceRow[],
 ): Finding[] {
   const out: Finding[] = [];
-  for (let i = 1; i < rows.length; i++) {
-    const cur = rows[i]!;
-    const prev = rows[i - 1]!;
+  for (let position = 1; position < rows.length; position++) {
+    const cur = rows[position]!;
+    const prev = rows[position - 1]!;
     if (!isSplit(cur)) continue;
-    const s = cur.splitFactor;
+    const factor = cur.splitFactor;
     const raw = cur.close / prev.close;
     const adj = cur.adjClose / prev.adjClose;
     let status: Status = "PASS";
     const notes: string[] = [];
-    if (Math.abs(raw * s - 1) < 0.25) {
+    if (Math.abs(raw * factor - 1) < 0.25) {
       notes.push(`raw close x${raw.toFixed(3)}`);
-    } else if (Math.abs(raw / s - 1) < 0.25) {
+    } else if (Math.abs(raw / factor - 1) < 0.25) {
       status = "WARN";
       notes.push(
         `raw close x${raw.toFixed(3)} matches the factor only when inverted`,
@@ -198,7 +198,7 @@ export function checkRawVsAdjusted(
     } else {
       status = "FAIL";
       notes.push(
-        `raw close x${raw.toFixed(3)} does not reflect factor ${s}; close may already be adjusted`,
+        `raw close x${raw.toFixed(3)} does not reflect factor ${factor}; close may already be adjusted`,
       );
     }
     if (Math.abs(adj - 1) < 0.4) {
@@ -232,9 +232,9 @@ const isLargeDividend = (cur: PriceRow, prev: PriceRow): boolean =>
  */
 export function checkMissedSplits(ticker: string, rows: PriceRow[]): Finding[] {
   const hits: string[] = [];
-  for (let i = 1; i < rows.length; i++) {
-    const cur = rows[i]!;
-    const prev = rows[i - 1]!;
+  for (let position = 1; position < rows.length; position++) {
+    const cur = rows[position]!;
+    const prev = rows[position - 1]!;
     if (isSplit(cur) || prev.close <= 0 || isLargeDividend(cur, prev)) continue;
     const ratio = cur.close / prev.close;
     if (ratio <= 0.55 || ratio >= 1.8)
@@ -270,9 +270,9 @@ export function checkLargeDividends(
   rows: PriceRow[],
 ): Finding[] {
   const hits: string[] = [];
-  for (let i = 1; i < rows.length; i++) {
-    const cur = rows[i]!;
-    const prev = rows[i - 1]!;
+  for (let position = 1; position < rows.length; position++) {
+    const cur = rows[position]!;
+    const prev = rows[position - 1]!;
     if (!isLargeDividend(cur, prev)) continue;
     hits.push(
       `${cur.date} $${cur.divCash.toFixed(2)} = ${((100 * cur.divCash) / prev.close).toFixed(0)}% of the prior close (raw close x${(cur.close / prev.close).toFixed(2)})`,
@@ -305,11 +305,11 @@ export function checkCalendarGaps(
   calendar: string[],
 ): Finding[] {
   if (rows.length === 0) return [finding("FAIL", "gaps", ticker, "no rows")];
-  const have = new Set(rows.map((r) => r.date));
+  const have = new Set(rows.map((row) => row.date));
   const first = rows[0]!.date;
   const last = rows[rows.length - 1]!.date;
   const missing = calendar.filter(
-    (d) => d >= first && d <= last && !have.has(d),
+    (date) => date >= first && date <= last && !have.has(date),
   );
   if (missing.length === 0)
     return [
@@ -353,9 +353,9 @@ export function checkDividends(
 ): Finding[] {
   const year = Number(today.slice(0, 4));
   const years = [year - 3, year - 2, year - 1];
-  const divs = rows.filter((r) => r.divCash > 0);
+  const divs = rows.filter((row) => row.divCash > 0);
   const counts = years.map(
-    (y) => `${y}:${divs.filter((d) => d.date.startsWith(String(y))).length}`,
+    (countedYear) => `${countedYear}:${divs.filter((dividend) => dividend.date.startsWith(String(countedYear))).length}`,
   );
   const last = divs[divs.length - 1];
   return [
@@ -375,19 +375,19 @@ export function checkKnownCloses(
   known: KnownClose[],
 ): Finding[] {
   const out: Finding[] = [];
-  for (const k of known.filter((x) => x.ticker === ticker)) {
-    const row = rows.find((r) => r.date === k.date);
+  for (const entry of known.filter((candidate) => candidate.ticker === ticker)) {
+    const row = rows.find((candidate) => candidate.date === entry.date);
     if (!row) {
-      out.push(finding("WARN", "known-close", ticker, `${k.date}: no row`));
+      out.push(finding("WARN", "known-close", ticker, `${entry.date}: no row`));
       continue;
     }
-    const err = Math.abs(row.close / k.close - 1);
+    const err = Math.abs(row.close / entry.close - 1);
     out.push(
       finding(
         err <= 0.005 ? "PASS" : "WARN",
         "known-close",
         ticker,
-        `${k.date}: got ${row.close}, reference ${k.close} (${(err * 100).toFixed(2)}% off)`,
+        `${entry.date}: got ${row.close}, reference ${entry.close} (${(err * 100).toFixed(2)}% off)`,
       ),
     );
   }
@@ -401,19 +401,19 @@ export function compareSnapshots(
   newRows: PriceRow[],
 ): Finding[] {
   const out: Finding[] = [];
-  const next = new Map(newRows.map((r) => [r.date, r]));
+  const next = new Map(newRows.map((row) => [row.date, row]));
   const changedRaw: string[] = [];
   let changedAdj = 0;
   let missing = 0;
-  for (const o of oldRows) {
-    const n = next.get(o.date);
-    if (!n) {
+  for (const oldRow of oldRows) {
+    const newRow = next.get(oldRow.date);
+    if (!newRow) {
       missing++;
       continue;
     }
-    if (Math.abs(n.close - o.close) > 1e-4)
-      changedRaw.push(`${o.date} ${o.close}->${n.close}`);
-    if (Math.abs(n.adjClose - o.adjClose) > 1e-4) changedAdj++;
+    if (Math.abs(newRow.close - oldRow.close) > 1e-4)
+      changedRaw.push(`${oldRow.date} ${oldRow.close}->${newRow.close}`);
+    if (Math.abs(newRow.adjClose - oldRow.adjClose) > 1e-4) changedAdj++;
   }
   const overlap = oldRows.length - missing;
   out.push(
@@ -456,8 +456,8 @@ export function projectBandwidth(
   samples: { rows: number; bytes: number }[],
   symbols: number,
 ): { bytesPerRow: number; avgRows: number; estimatedMB: number } {
-  const rows = samples.reduce((s, x) => s + x.rows, 0);
-  const bytes = samples.reduce((s, x) => s + x.bytes, 0);
+  const rows = samples.reduce((total, sample) => total + sample.rows, 0);
+  const bytes = samples.reduce((total, sample) => total + sample.bytes, 0);
   const bytesPerRow = rows ? bytes / rows : 0;
   const avgRows = samples.length ? rows / samples.length : 0;
   return {

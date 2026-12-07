@@ -20,27 +20,27 @@ export function parseCsv(input: string): string[][] {
   const endRow = () => {
     row.push(field);
     field = "";
-    if (row.some((f) => f !== "")) rows.push(row);
+    if (row.some((cell) => cell !== "")) rows.push(row);
     row = [];
   };
 
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i]!;
+  for (let position = 0; position < text.length; position++) {
+    const character = text[position]!;
     if (inQuotes) {
-      if (c === '"') {
-        if (text[i + 1] === '"') {
+      if (character === '"') {
+        if (text[position + 1] === '"') {
           field += '"';
-          i++;
+          position++;
         } else inQuotes = false;
-      } else field += c;
-    } else if (c === '"') inQuotes = true;
-    else if (c === ",") {
+      } else field += character;
+    } else if (character === '"') inQuotes = true;
+    else if (character === ",") {
       row.push(field);
       field = "";
-    } else if (c === "\n" || c === "\r") {
-      if (c === "\r" && text[i + 1] === "\n") i++;
+    } else if (character === "\n" || character === "\r") {
+      if (character === "\r" && text[position + 1] === "\n") position++;
       endRow();
-    } else field += c;
+    } else field += character;
   }
   if (field !== "" || row.length > 0) endRow();
   return rows;
@@ -72,24 +72,24 @@ export function parseUniverseCsv(text: string): UniverseEntry[] {
   const iAdded = find(header, "date added", "date first added", "dateadded");
   const iCik = find(header, "cik");
 
-  const cell = (r: string[], i: number): string | null => {
-    if (i < 0) return null;
-    const v = r[i]?.trim();
-    return v ? v : null;
+  const cell = (cells: string[], position: number): string | null => {
+    if (position < 0) return null;
+    const trimmed = cells[position]?.trim();
+    return trimmed ? trimmed : null;
   };
 
   const out: UniverseEntry[] = [];
-  for (const r of rows.slice(1)) {
-    const raw = cell(r, iTicker);
+  for (const row of rows.slice(1)) {
+    const raw = cell(row, iTicker);
     if (!raw) continue;
-    const added = cell(r, iAdded);
-    const cikRaw = cell(r, iCik);
+    const added = cell(row, iAdded);
+    const cikRaw = cell(row, iCik);
     const cik = cikRaw ? Number.parseInt(cikRaw, 10) : NaN;
     out.push({
       ticker: normalizeTicker(raw),
-      name: cell(r, iName),
-      gicsSector: cell(r, iSector),
-      gicsSubIndustry: cell(r, iSubIndustry),
+      name: cell(row, iName),
+      gicsSector: cell(row, iSector),
+      gicsSubIndustry: cell(row, iSubIndustry),
       dateAdded: added && /^\d{4}-\d{2}-\d{2}$/.test(added) ? added : null,
       cik: Number.isFinite(cik) ? cik : null,
     });

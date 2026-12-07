@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { buildRecords, latestFirstFiled } from "./asof";
 import { FY18, FY19, FY20, appleLikeFacts } from "./fixtures";
 import { factsToRows, type FactRow } from "./rows";
-import { CompanyFacts } from "./types";
 
 const startFor = (end: string, days: number) =>
   new Date(Date.parse(end) - days * 86_400_000).toISOString().slice(0, 10);
@@ -63,16 +62,15 @@ const base = (): FactRow[] => [
   iRow("Assets", Y3, 520, F3),
 ];
 
-const asOf = new Date("2021-03-01");
-const codes = (r: { issues: { code: string }[] }) =>
-  r.issues.map((i) => i.code);
+const codes = (record: { issues: { code: string }[] }) =>
+  record.issues.map((issue) => issue.code);
 
 describe("buildRecords: as-of visibility", () => {
   const apple = factsToRows(appleLikeFacts());
   const records = buildRecords(factsToRows(appleLikeFacts()), {
     asOf: "2021-03-01",
   });
-  const byEnd = (end: string) => records.find((r) => r.periodEnd === end)!;
+  const byEnd = (end: string) => records.find((record) => record.periodEnd === end)!;
 
   it("returns nothing before the first filing", () => {
     expect(buildRecords(apple, { asOf: "2018-01-01" })).toHaveLength(0);
@@ -80,13 +78,13 @@ describe("buildRecords: as-of visibility", () => {
 
   it("hides a restatement until its filing date, then shows it", () => {
     const before = buildRecords(apple, { asOf: "2020-01-01" });
-    expect(before.map((r) => r.periodEnd)).toEqual([FY18, FY19]);
+    expect(before.map((record) => record.periodEnd)).toEqual([FY18, FY19]);
     const rev = before[1]!;
     expect(rev.revenue).toBe(260_174e6);
     expect(rev.provenance.revenue?.filed).toBe("2019-10-31");
 
     const after = buildRecords(apple, { asOf: "2021-03-01" });
-    const restated = after.find((r) => r.periodEnd === FY19)!;
+    const restated = after.find((record) => record.periodEnd === FY19)!;
     expect(restated.revenue).toBe(260_000e6);
     expect(restated.provenance.revenue?.filed).toBe("2020-10-30");
     expect(restated.provenance.revenue?.firstFiled).toBe("2019-10-31");
@@ -94,16 +92,16 @@ describe("buildRecords: as-of visibility", () => {
 
   it("is unchanged by filings that come after the as-of date", () => {
     const asOf = "2019-12-31";
-    const onlyKnown = apple.filter((r) => r.filedDate <= asOf);
+    const onlyKnown = apple.filter((record) => record.filedDate <= asOf);
     expect(buildRecords(apple, { asOf })).toEqual(
       buildRecords(onlyKnown, { asOf }),
     );
   });
 
   it("leaves unfound fields null, not zero", () => {
-    const r = buildRecords(apple, { asOf: "2021-03-01" })[1]!;
-    expect(r.capex).toBeNull();
-    expect(r.sharesOutstanding).toBeNull();
+    const record = buildRecords(apple, { asOf: "2021-03-01" })[1]!;
+    expect(record.capex).toBeNull();
+    expect(record.sharesOutstanding).toBeNull();
   });
 
   it("reads shares at the balance sheet date", () => {
@@ -179,7 +177,7 @@ describe("buildRecords: one tag per series", () => {
       ),
     ];
     const recs = buildRecords(rows, { asOf: "2021-03-01" });
-    expect(recs.map((r) => r.cash)).toEqual([80, 90, 95]);
+    expect(recs.map((record) => record.cash)).toEqual([80, 90, 95]);
     expect(recs[1]!.provenance.cash?.tags).toEqual([
       "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
     ]);
@@ -190,10 +188,10 @@ describe("buildRecords: one tag per series", () => {
 });
 
 describe("buildRecords: shares", () => {
-  const shareRows = (a: number, b: number, c: number): FactRow[] => [
-    iRow("CommonStockSharesOutstanding", Y1, a, F1, "shares"),
-    iRow("CommonStockSharesOutstanding", Y2, b, F2, "shares"),
-    iRow("CommonStockSharesOutstanding", Y3, c, F3, "shares"),
+  const shareRows = (first: number, second: number, third: number): FactRow[] => [
+    iRow("CommonStockSharesOutstanding", Y1, first, F1, "shares"),
+    iRow("CommonStockSharesOutstanding", Y2, second, F2, "shares"),
+    iRow("CommonStockSharesOutstanding", Y3, third, F3, "shares"),
   ];
 
   it("warns on a 2x or larger jump, on the later record only", () => {
@@ -215,7 +213,7 @@ describe("buildRecords: shares", () => {
   it("applies the adjustShares hook before the jump check", () => {
     const recs = buildRecords([...base(), ...shareRows(1000, 4000, 4100)], {
       asOf: "2021-03-01",
-      adjustShares: (end, v) => (end <= Y1 ? v * 4 : v), // 4-for-1 split after Y1
+      adjustShares: (end, value) => (end <= Y1 ? value * 4 : value), // 4-for-1 split after Y1
     });
     expect(recs[0]!.sharesOutstanding).toBe(4000);
     expect(recs.flatMap(codes)).not.toContain("SHARES_JUMP");
@@ -236,7 +234,7 @@ describe("buildRecords: fiscal-year labels", () => {
       iRow("Assets", e3, 520, "2020-02-20"),
     ];
     const recs = buildRecords(rows, { asOf: "2020-03-01" });
-    expect(recs.map((r) => r.year)).toEqual([2018, 2018, 2019]);
+    expect(recs.map((record) => record.year)).toEqual([2018, 2018, 2019]);
     expect(codes(recs[0]!)).not.toContain("DUPLICATE_YEAR_LABEL");
     expect(codes(recs[1]!)).toContain("DUPLICATE_YEAR_LABEL");
     expect(codes(recs[1]!)).not.toContain("YEAR_GAP");
@@ -256,7 +254,7 @@ describe("buildRecords: zero revenue", () => {
       dRow("RevenueFromContractWithCustomerExcludingAssessedTax", Y3, 120, F3),
     ];
     const recs = buildRecords(rows, { asOf: "2021-03-01" });
-    expect(recs.map((r) => r.revenue)).toEqual([100, 110, 120]);
+    expect(recs.map((record) => record.revenue)).toEqual([100, 110, 120]);
     expect(recs.flatMap(codes)).not.toContain("NONPOSITIVE_REVENUE");
   });
 });
@@ -265,12 +263,12 @@ describe("latestFirstFiled", () => {
   it("returns the latest first-public date over only the fields asked for", () => {
     const apple = factsToRows(appleLikeFacts());
     const fy19 = buildRecords(apple, { asOf: "2021-03-01" }).find(
-      (r) => r.periodEnd === FY19,
+      (record) => record.periodEnd === FY19,
     )!;
     expect(latestFirstFiled(fy19, ["revenue", "netIncome"])).toBe("2019-10-31");
     expect(latestFirstFiled(fy19, ["capex"])).toBeNull();
     const fy20 = buildRecords(apple, { asOf: "2021-03-01" }).find(
-      (r) => r.periodEnd === FY20,
+      (record) => record.periodEnd === FY20,
     )!;
     expect(latestFirstFiled(fy20, ["revenue", "totalDebt"])).toBe("2020-10-30");
   });

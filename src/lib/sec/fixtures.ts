@@ -10,14 +10,14 @@ export function dur(
   end: string,
   val: number,
   filed: string,
-  o: { days?: number; form?: string } = {},
+  overrides: { days?: number; form?: string } = {},
 ): SecFact {
   return {
-    start: startFor(end, o.days ?? 364),
+    start: startFor(end, overrides.days ?? 364),
     end,
     val,
     accn: `acc-${filed}-${val}`,
-    form: o.form ?? "10-K",
+    form: overrides.form ?? "10-K",
     filed,
   };
 }

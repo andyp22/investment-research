@@ -48,7 +48,7 @@ describe("parseUniverseCsv", () => {
 
   const entries = parseUniverseCsv(csv);
   it("parses rows, normalises tickers, and skips blanks", () => {
-    expect(entries.map((e) => e.ticker)).toEqual(["AAPL", "BRK-B", "NEWCO"]);
+    expect(entries.map((entry) => entry.ticker)).toEqual(["AAPL", "BRK-B", "NEWCO"]);
     expect(entries[0]!.cik).toBe(320193);
     expect(entries[0]!.gicsSector).toBe("Information Technology");
     expect(entries[0]!.gicsSubIndustry).toBe("Technology Hardware");

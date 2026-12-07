@@ -27,17 +27,17 @@ export async function ingestCompanyFacts(
   company: TargetCompany,
 ): Promise<{ rows: number; latestFiled: string | null }> {
   const facts = await client.getCompanyFacts(company.cik);
-  const rows = factsToRows(facts).map((r) => ({ companyId: company.id, ...r }));
+  const rows = factsToRows(facts).map((row) => ({ companyId: company.id, ...row }));
 
-  for (let i = 0; i < rows.length; i += CHUNK) {
+  for (let position = 0; position < rows.length; position += CHUNK) {
     await db
       .insert(secFacts)
-      .values(rows.slice(i, i + CHUNK))
+      .values(rows.slice(position, position + CHUNK))
       .onConflictDoNothing();
   }
 
   const latestFiled = rows.reduce<string | null>(
-    (m, r) => (m === null || r.filedDate > m ? r.filedDate : m),
+    (newest, row) => (newest === null || row.filedDate > newest ? row.filedDate : newest),
     null,
   );
   const now = new Date();

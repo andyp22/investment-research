@@ -13,13 +13,13 @@ export function daysBetween(start: string, end: string): number {
 }
 
 /** True for values from an annual report covering a full fiscal year (durations) or a year-end balance (instants). */
-export function isAnnualFact(f: SecFact, kind: PeriodKind): boolean {
-  if (!ANNUAL_FORM.test(f.form)) return false;
-  if (typeof f.val !== "number" || !Number.isFinite(f.val)) return false;
+export function isAnnualFact(fact: SecFact, kind: PeriodKind): boolean {
+  if (!ANNUAL_FORM.test(fact.form)) return false;
+  if (typeof fact.val !== "number" || !Number.isFinite(fact.val)) return false;
   if (kind === "duration") {
-    if (!f.start) return false;
-    const days = daysBetween(f.start, f.end);
+    if (!fact.start) return false;
+    const days = daysBetween(fact.start, fact.end);
     return days >= ANNUAL_MIN_DAYS && days <= ANNUAL_MAX_DAYS;
   }
-  return !f.start;
+  return !fact.start;
 }

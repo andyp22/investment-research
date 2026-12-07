@@ -16,7 +16,7 @@ It is a research tool, not financial advice. Benchmark everything against SPY.
 
 ## Commands
 
-- Check (tests + typecheck): `pnpm verify`. One test file: `pnpm test PATH`
+- Check (tests + typecheck + lint): `pnpm verify`. One test file: `pnpm test PATH`
 - Coverage: `pnpm test:coverage`. Integration tests and the test database (port 5433): `pnpm test:db:up`, `pnpm test:db:push`, `pnpm test:integration`. Details: `README.md`, section "Testing".
 - Typecheck: `pnpm tsc --noEmit`
 - Script: `pnpm tsx --env-file=.env.local scripts/NAME.ts`

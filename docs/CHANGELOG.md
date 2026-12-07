@@ -4,6 +4,8 @@ One line per finished item, newest first. Add a line when something graduates ou
 
 ## 2026-12-06
 
+- Renamed all 275 one-letter names in 29 TypeScript files (generic type parameters kept). A compiler check confirmed every identifier binds to the same declaration; a parser scan finds none left. Unit tests 988, integration tests 123 [verified].
+- Fixed issues 41, 46, 47 and 48: removed a redundant line in `fundamentals.ts` (no scoring change); `backup-db.sh` now reports a failed identity query and checks for empty tables without a full count; lint is clean and `pnpm verify` now runs it. Tests for 46 and 47 failed before the fix. Unit tests 988 [verified]. The new probe query returned 1 for both tables on the real database [verified]; no full backup was run.
 - Added a throwaway test Postgres (`db-test`, port 5433, tmpfs) with a guard (`src/lib/db/test-db-guard.ts`) and commands `test:db:up`, `test:db:push`, `test:integration`, `test:db:down`, `test:coverage`, `test:coverage:integration`. README has a "Testing" section. Unit tests 41 files, 960 tests; integration 8 files, 123 tests. `pnpm verify` and `pnpm test:integration` passed [verified].
 - Added tests for price-job, validate, asof-db, snapshot build/db/save, scoring rules, peers-db, tiingo-csv, price-sync, corporate-actions, split-fraction, classify, eligibility, SEC client, facts, price-store, price-universe-db, concepts, CLI parsers, snapshot-report, and the `backup-db.sh` (21) and `nightly.sh` (29) shell scripts. About 250 hand-made mutants checked falsifiability; every survivor is covered or equivalent [verified].
 - Fixed `saveSnapshots` partial writes: one transaction, chunks of 100 (`snapshot-save-db.ts`). `snapshot-db.ts` is now a thin loader around pure `snapshot-build.ts`.

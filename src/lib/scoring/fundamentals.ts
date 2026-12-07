@@ -117,7 +117,6 @@ export function computeFundamentals(
   ];
   const recordsUsed = new Set<AnnualRecord>([
     newestRecord,
-    ...(priorRecord ? [priorRecord] : []),
     ...usableRecords.slice(-trendWindowYears),
   ]);
   let inputsFirstPublicOn: string | null = null;

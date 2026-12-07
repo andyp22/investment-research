@@ -81,14 +81,6 @@ Tags: `[verified]` checked in data or code, `[inferred]` reasoned but not checke
 
 **40. Price-sync dry run printed "target date unknown, estimated from the stored SPY bar" although SPY is stored.** `[unchecked]`, not investigated. Impact: unknown; may be a wrong message or a wrong target estimate. Next: reproduce with a failing test.
 
-**41. Redundant line in `fundamentals.ts`.** It adds the prior record to the "records used" set, but the prior record is always inside the trend window `[verified by mutation testing: equivalent mutant]`. Impact: none. Status: low priority. Next: remove it when the file is next edited.
-
-**46. The backup's identity query has no friendly failure.** In `scripts/backup-db.sh` the `psql` call that reads the dump target's `system_identifier` has no `|| fail`. If it fails, `set -e` exits with psql's status and no "No backup was made." message. The row-count check added for issue 45 does have one. Fix: add `|| fail`, test first (a stub status variable for the identity query).
-
-**47. The backup counts `price_daily` rows twice.** The empty-database check (issue 45) and the manifest both run `count(*)` on about 2 million rows. It costs under a second [inferred], so low priority. Option: `select exists(select 1 from price_daily)` for the check.
-
-**48. `pnpm lint` fails: 1 error and 6 warnings, all in files outside the 2026-12-06 docs commit.** Found by `/pre-commit-check` on 2026-12-06 `[verified: ran pnpm lint]`. Error: `scripts/sec-inspect.ts:26:70`, `@typescript-eslint/no-explicit-any`. Warnings: `coverage/theme.js` (unused eslint-disable directive; a generated file that lint should probably ignore), `src/lib/sec/asof.test.ts:5` (`CompanyFacts` unused) and `:66` (`asOf` assigned but never used), plus others not listed here; 4 of the warnings are auto-fixable. `pnpm verify` does not run lint, so it passes. Status: open. Next: fix the `any` with a real type, remove the unused names, add `coverage/` to the eslint ignores, then decide whether `verify` or `/pre-commit-check` should fail on lint.
-
 ## Closed (stubs; see `CHANGELOG.md`)
 
-2, 6, 7, 12, 18 (large dividends are `review` rows, 2026-12-03), 20, 22 (cross-check), 23, 25 (decisions), 27 (CSV header fix), 42, 43, 44 and 45 (2026-12-06).
+2, 6, 7, 12, 18 (large dividends are `review` rows, 2026-12-03), 20, 22 (cross-check), 23, 25 (decisions), 27 (CSV header fix), 41, 42, 43, 44, 45, 46, 47 and 48 (2026-12-06).

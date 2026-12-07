@@ -103,6 +103,15 @@ describe("backup-db.sh: refusing to back up the wrong database", () => {
     expect(backup({ STUB_DUMP_SERVER_ID: "112", STUB_APP_SERVER_ID: "111" }).status).toBe(1);
   });
 
+  it("says no backup was made when the dump target's identity query fails (issue 46)", () => {
+    const run = backup({ STUB_DUMP_ID_STATUS: "2" });
+    expect(run.status).toBe(1);
+    expect(run.stderr).toMatch(/dump target's identity/);
+    expect(run.stderr).toMatch(/No backup was made/);
+    expect(run.calls.some((call) => call.includes("pg_dump"))).toBe(false);
+    expect(filesIn(backupDirectory)).toEqual([]);
+  });
+
   it("stops when the app's own identity cannot be read", () => {
     const run = backup({ STUB_APP_ID_FAIL: "1" });
     expect(run.status).toBe(1);
@@ -137,6 +146,16 @@ describe("backup-db.sh: refusing to back up an empty database (issue 45)", () =>
     expect(run.stderr).toMatch(/No backup was made/);
     expect(run.calls.some((call) => call.includes("pg_dump"))).toBe(false);
     expect(filesIn(backupDirectory)).toEqual([]);
+  });
+
+  it.each(["companies", "price_daily"])("checks %s without counting every row (issue 47)", (table) => {
+    const run = backup();
+    // The emptiness check runs before the dump; the manifest's full count runs after it.
+    const dumpCall = run.calls.findIndex((call) => call.includes("pg_dump"));
+    expect(dumpCall).toBeGreaterThan(-1);
+    const checks = run.calls.slice(0, dumpCall).filter((call) => call.includes(`from ${table}`));
+    expect(checks).toHaveLength(1);
+    expect(checks[0]).toContain("limit 1");
   });
 
   it("still backs up when only other tables are empty (positions starts empty)", () => {
