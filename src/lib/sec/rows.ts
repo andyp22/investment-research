@@ -32,10 +32,10 @@ function buildTagTable(): Map<string, TagInfo> {
   const table = new Map<string, TagInfo>();
   for (const [field, candidates] of Object.entries(CONCEPTS)) {
     const unit = UNIT_FOR[field as NumericField] ?? DEFAULT_UNIT;
-    for (const c of candidates) table.set(c.tag, { kind: c.kind, unit });
+    for (const candidate of candidates) table.set(candidate.tag, { kind: candidate.kind, unit });
   }
-  for (const c of [...GROSS_PROFIT_COST_TAGS, ...Object.values(DEBT).flat()]) {
-    table.set(c.tag, { kind: c.kind, unit: DEFAULT_UNIT });
+  for (const candidate of [...GROSS_PROFIT_COST_TAGS, ...Object.values(DEBT).flat()]) {
+    table.set(candidate.tag, { kind: candidate.kind, unit: DEFAULT_UNIT });
   }
   return table;
 }
@@ -56,19 +56,19 @@ export function factsToRows(facts: CompanyFacts): FactRow[] {
   for (const [tag, info] of TAG_TABLE) {
     const list = gaap[tag]?.units?.[info.unit];
     if (!list) continue;
-    for (const f of list) {
-      if (!isAnnualFact(f, info.kind)) continue;
+    for (const fact of list) {
+      if (!isAnnualFact(fact, info.kind)) continue;
       rows.push({
         tag,
         unit: info.unit,
-        periodStart: f.start ?? null,
-        periodEnd: f.end,
-        value: f.val,
-        accn: f.accn,
-        form: f.form,
-        filedDate: f.filed,
-        fy: f.fy ?? null,
-        fp: f.fp ?? null,
+        periodStart: fact.start ?? null,
+        periodEnd: fact.end,
+        value: fact.val,
+        accn: fact.accn,
+        form: fact.form,
+        filedDate: fact.filed,
+        fy: fact.fy ?? null,
+        fp: fact.fp ?? null,
       });
     }
   }

@@ -58,9 +58,9 @@ export const companies = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [
-    uniqueIndex("companies_cik_uq").on(t.cik),
-    index("companies_ticker_idx").on(t.ticker),
+  (table) => [
+    uniqueIndex("companies_cik_uq").on(table.cik),
+    index("companies_ticker_idx").on(table.ticker),
   ],
 );
 
@@ -76,7 +76,7 @@ export const universeMembers = pgTable(
     addedOn: date("added_on", { mode: "string" }),
     removedOn: date("removed_on", { mode: "string" }),
   },
-  (t) => [uniqueIndex("universe_members_uq").on(t.universe, t.companyId)],
+  (table) => [uniqueIndex("universe_members_uq").on(table.universe, table.companyId)],
 );
 
 /* ------------------------------------------------------------------ */
@@ -113,15 +113,15 @@ export const secFacts = pgTable(
     fy: integer("fy"),
     fp: text("fp"),
   },
-  (t) => [
+  (table) => [
     uniqueIndex("sec_facts_uq").on(
-      t.companyId,
-      t.tag,
-      t.unit,
-      t.periodEnd,
-      t.accn,
+      table.companyId,
+      table.tag,
+      table.unit,
+      table.periodEnd,
+      table.accn,
     ),
-    index("sec_facts_asof_idx").on(t.companyId, t.periodEnd, t.filedDate),
+    index("sec_facts_asof_idx").on(table.companyId, table.periodEnd, table.filedDate),
   ],
 );
 
@@ -159,7 +159,7 @@ export const priceDaily = pgTable(
     volume: bigint("volume", { mode: "number" }),
     source: text("source").notNull(),
   },
-  (t) => [primaryKey({ columns: [t.companyId, t.date] })],
+  (table) => [primaryKey({ columns: [table.companyId, table.date] })],
 );
 
 /** Splits and dividends. Needed to put share counts and prices on a common basis. */
@@ -181,8 +181,8 @@ export const corporateActions = pgTable(
     /** Why a "review" row was quarantined, or where a share distribution came from. */
     note: text("note"),
   },
-  (t) => [
-    uniqueIndex("corporate_actions_uq").on(t.companyId, t.exDate, t.kind),
+  (table) => [
+    uniqueIndex("corporate_actions_uq").on(table.companyId, table.exDate, table.kind),
   ],
 );
 
@@ -299,11 +299,11 @@ export const analysisSnapshots = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [
+  (table) => [
     uniqueIndex("analysis_snapshots_uq").on(
-      t.companyId,
-      t.asOfDate,
-      t.methodologyVersion,
+      table.companyId,
+      table.asOfDate,
+      table.methodologyVersion,
     ),
   ],
 );
@@ -338,8 +338,8 @@ export const positions = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [
-    index("positions_company_idx").on(t.companyId),
-    index("positions_open_idx").on(t.isOpen),
+  (table) => [
+    index("positions_company_idx").on(table.companyId),
+    index("positions_open_idx").on(table.isOpen),
   ],
 );

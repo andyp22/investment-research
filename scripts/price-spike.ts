@@ -104,7 +104,7 @@ function printFindings(
   rows: PriceRow[] | null,
   findings: Finding[],
 ): void {
-  const count = (s: string) => findings.filter((f) => f.status === s).length;
+  const count = (status: string) => findings.filter((finding) => finding.status === status).length;
   const span =
     rows && rows.length
       ? `${rows.length} rows ${rows[0]!.date}..${rows[rows.length - 1]!.date}`
@@ -112,9 +112,9 @@ function printFindings(
   console.log(
     `\n${ticker.padEnd(6)} ${span} | PASS ${count("PASS")}  WARN ${count("WARN")}  FAIL ${count("FAIL")}  INFO ${count("INFO")}`,
   );
-  for (const f of findings) {
-    if (f.status === "PASS") continue;
-    console.log(`  ${f.status.padEnd(4)} ${f.check}: ${f.detail}`);
+  for (const finding of findings) {
+    if (finding.status === "PASS") continue;
+    console.log(`  ${finding.status.padEnd(4)} ${finding.check}: ${finding.detail}`);
   }
 }
 
@@ -122,7 +122,7 @@ async function main(): Promise<void> {
   const key = process.env.TIINGO_API_KEY;
   if (!key) throw new Error("Set TIINGO_API_KEY in .env.local");
   const today = new Date().toISOString().slice(0, 10);
-  const args = process.argv.slice(2).map((t) => t.toUpperCase());
+  const args = process.argv.slice(2).map((argument) => argument.toUpperCase());
   const tickers = args.length ? args : DEFAULT_TICKERS;
   if (!tickers.includes("SPY")) tickers.push("SPY"); // trading calendar for the gap check
   fs.mkdirSync(SNAPSHOT_DIR, { recursive: true });
@@ -132,60 +132,60 @@ async function main(): Promise<void> {
   const perTicker = new Map<string, Finding[]>();
   const failed = new Map<string, string>();
 
-  for (const t of tickers) {
+  for (const ticker of tickers) {
     const findings: Finding[] = [];
-    perTicker.set(t, findings);
+    perTicker.set(ticker, findings);
     try {
-      const { text, bytes } = await fetchCsv(t, key, today);
+      const { text, bytes } = await fetchCsv(ticker, key, today);
       const rows = parseTiingoCsv(text);
-      rowsBy.set(t, rows);
+      rowsBy.set(ticker, rows);
       samples.push({ rows: rows.length, bytes });
-      const file = path.join(SNAPSHOT_DIR, `${t}.csv`);
+      const file = path.join(SNAPSHOT_DIR, `${ticker}.csv`);
       if (fs.existsSync(file)) {
         findings.push(
           ...compareSnapshots(
-            t,
+            ticker,
             parseTiingoCsv(fs.readFileSync(file, "utf8")),
             rows,
           ),
         );
       }
       fs.writeFileSync(file, text);
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      failed.set(t, msg);
-      findings.push({ status: "FAIL", check: "fetch", ticker: t, detail: msg });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      failed.set(ticker, msg);
+      findings.push({ status: "FAIL", check: "fetch", ticker: ticker, detail: msg });
     }
   }
 
-  const calendar = (rowsBy.get("SPY") ?? []).map((r) => r.date);
-  for (const [t, rows] of rowsBy) {
-    const f = perTicker.get(t)!;
-    f.push(...checkSplits(t, rows, EXPECTED_SPLITS[t] ?? []));
-    f.push(...checkRawVsAdjusted(t, rows));
-    f.push(...checkMissedSplits(t, rows));
-    f.push(...checkLargeDividends(t, rows));
-    f.push(...checkFreshness(t, rows, today));
-    f.push(...checkDividends(t, rows, today));
-    f.push(...checkKnownCloses(t, rows, KNOWN_CLOSES));
-    if (t !== "SPY" && calendar.length)
-      f.push(...checkCalendarGaps(t, rows, calendar));
+  const calendar = (rowsBy.get("SPY") ?? []).map((row) => row.date);
+  for (const [ticker, rows] of rowsBy) {
+    const tickerFindings = perTicker.get(ticker)!;
+    tickerFindings.push(...checkSplits(ticker, rows, EXPECTED_SPLITS[ticker] ?? []));
+    tickerFindings.push(...checkRawVsAdjusted(ticker, rows));
+    tickerFindings.push(...checkMissedSplits(ticker, rows));
+    tickerFindings.push(...checkLargeDividends(ticker, rows));
+    tickerFindings.push(...checkFreshness(ticker, rows, today));
+    tickerFindings.push(...checkDividends(ticker, rows, today));
+    tickerFindings.push(...checkKnownCloses(ticker, rows, KNOWN_CLOSES));
+    if (ticker !== "SPY" && calendar.length)
+      tickerFindings.push(...checkCalendarGaps(ticker, rows, calendar));
   }
 
-  for (const t of tickers)
-    printFindings(t, rowsBy.get(t) ?? null, perTicker.get(t) ?? []);
+  for (const ticker of tickers)
+    printFindings(ticker, rowsBy.get(ticker) ?? null, perTicker.get(ticker) ?? []);
 
   const all = [...perTicker.values()].flat();
-  const n = (s: string) => all.filter((f) => f.status === s).length;
+  const countStatus = (status: string) => all.filter((finding) => finding.status === status).length;
   console.log(
-    `\n=== TOTAL: PASS ${n("PASS")}  WARN ${n("WARN")}  FAIL ${n("FAIL")}  INFO ${n("INFO")} ===`,
+    `\n=== TOTAL: PASS ${countStatus("PASS")}  WARN ${countStatus("WARN")}  FAIL ${countStatus("FAIL")}  INFO ${countStatus("INFO")} ===`,
   );
 
   if (samples.length) {
-    const p = projectBandwidth(samples, SP500_SYMBOLS);
+    const projection = projectBandwidth(samples, SP500_SYMBOLS);
     console.log(
-      `\nBandwidth: ${p.bytesPerRow.toFixed(0)} bytes/row (decoded CSV), ~${p.avgRows.toFixed(0)} rows/ticker since ${START_DATE}.` +
-        `\nFull backfill of ${SP500_SYMBOLS} symbols is about ${p.estimatedMB.toFixed(0)} MB (free cap: 1 GB/month, unverified how Tiingo counts compressed transfers).`,
+      `\nBandwidth: ${projection.bytesPerRow.toFixed(0)} bytes/row (decoded CSV), ~${projection.avgRows.toFixed(0)} rows/ticker since ${START_DATE}.` +
+        `\nFull backfill of ${SP500_SYMBOLS} symbols is about ${projection.estimatedMB.toFixed(0)} MB (free cap: 1 GB/month, unverified how Tiingo counts compressed transfers).`,
     );
     console.log(
       `Request pacing: ${SP500_SYMBOLS} requests at 50/hour is about ${(SP500_SYMBOLS / 50).toFixed(1)} hours for one full pass.`,
@@ -193,10 +193,10 @@ async function main(): Promise<void> {
   }
   if (failed.size)
     console.log(`\nFetch failures: ${[...failed.keys()].join(", ")}`);
-  process.exitCode = all.some((f) => f.status === "FAIL") ? 1 : 0;
+  process.exitCode = all.some((finding) => finding.status === "FAIL") ? 1 : 0;
 }
 
-main().catch((e) => {
-  console.error(e);
+main().catch((error) => {
+  console.error(error);
   process.exitCode = 1;
 });

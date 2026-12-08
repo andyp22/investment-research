@@ -53,6 +53,19 @@ export async function ensureBenchmarkCompany(
   return row.id;
 }
 
+/** Read-only lookup, for a dry run that must not write. */
+export async function findCompanyIdByCik(
+  db: Db,
+  cik: number,
+): Promise<number | null> {
+  const [row] = await db
+    .select({ id: companies.id })
+    .from(companies)
+    .where(eq(companies.cik, cik))
+    .limit(1);
+  return row?.id ?? null;
+}
+
 /** Request times (epoch ms) after `sinceMs`. The throttle needs the last 24 hours. */
 export async function loadRecentRequestTimes(
   db: Db,

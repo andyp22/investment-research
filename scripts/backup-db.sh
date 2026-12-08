@@ -54,13 +54,27 @@ fi
 # engine this shell reaches, and WSL can have two (native dockerd and Docker Desktop). On 2026-12-05
 # that silently backed up an empty copy. Compare the server identity both ways and refuse on mismatch.
 dump_server_id="$(run_in_database psql -U "$database_user" -d "$database_name" -tAc \
-  "select system_identifier from pg_control_system()" | tr -d '\r[:space:]')"
+  "select system_identifier from pg_control_system()" | tr -d '\r[:space:]')" \
+  || fail "Could not read the dump target's identity. No backup was made."
 app_server_id="$(pnpm --silent tsx --env-file=.env.local scripts/db-identity.ts | tr -d '\r[:space:]')" \
   || fail "Could not read the app database identity (scripts/db-identity.ts)."
 if [ -z "$dump_server_id" ] || [ "$dump_server_id" != "$app_server_id" ]; then
   fail "Dump target (server $dump_server_id) is not the app database (server $app_server_id). \
 Check which Docker engine 'docker compose' reaches. No backup was made."
 fi
+
+# Matching identities do not prove the database has data: if the app connection and 'docker compose'
+# both reach the same stale engine, both say the same thing and an empty copy would be backed up
+# (the 2026-12-05 incident, known issue 45). These two tables always hold data once the app has run.
+for required_table in companies price_daily; do
+  required_count="$(run_in_database psql -U "$database_user" -d "$database_name" \
+    -tAc "select count(*) from (select 1 from $required_table limit 1) as probe" | tr -d '\r[:space:]')" \
+    || fail "Could not count rows in $required_table. No backup was made."
+  if ! [[ "$required_count" =~ ^[0-9]+$ ]] || [ "$required_count" -eq 0 ]; then
+    fail "Table $required_table has 0 rows (or could not be counted: '$required_count'). \
+This looks like an empty or stale database. No backup was made."
+  fi
+done
 
 mkdir -p "$backup_directory"
 

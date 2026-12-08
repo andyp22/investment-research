@@ -59,9 +59,16 @@ describe("classify: the GICS sector", () => {
     expect(classify({ gicsSector: "Financial Services" })).toBe("industrial");
   });
 
-  it("lets the SIC route a non-financial sector, so a SIC 6xxx company stays out of the industrial scan", () => {
-    expect(classify({ gicsSector: "Industrials", sic: "6331" })).toBe("financial");
-    expect(classify({ gicsSector: "Industrials", sic: "6798" })).toBe("real_estate");
-    expect(classify({ gicsSector: "Industrials", sic: "6770" })).toBe("excluded");
+  it.each([
+    ["Health Care", "6324"],
+    ["Energy", "6792"],
+    ["Industrials", "6798"],
+    ["Industrials", "6770"],
+  ])("beats a SIC 6xxx code: %s with SIC %s is industrial (issue 38)", (gicsSector, sic) => {
+    expect(classify({ gicsSector, sic })).toBe("industrial");
+  });
+
+  it("is industrial even when the SIC is not a number", () => {
+    expect(classify({ gicsSector: "Energy", sic: "abc" })).toBe("industrial");
   });
 });

@@ -83,25 +83,25 @@ interface Ineligible {
 }
 
 function ineligibility(
-  c: PriceUniverseCandidate,
+  candidate: PriceUniverseCandidate,
   minUsableRecords: number,
 ): Ineligible | null {
-  if (c.route === "excluded") {
+  if (candidate.route === "excluded") {
     return { code: "ROUTE_EXCLUDED", detail: "scoring route is excluded" };
   }
-  const newest = c.records[c.records.length - 1];
+  const newest = candidate.records[candidate.records.length - 1];
   if (!newest) return { code: "NO_RECORDS", detail: "no annual records" };
   if (!newest.usable) {
     const errors = newest.issues
-      .filter((i) => i.level === "error")
-      .map((i) => i.code)
+      .filter((issue) => issue.level === "error")
+      .map((issue) => issue.code)
       .join(",");
     return {
       code: "NEWEST_UNUSABLE",
       detail: `newest record unusable (${errors})`,
     };
   }
-  const usable = c.records.filter((r) => r.usable).length;
+  const usable = candidate.records.filter((record) => record.usable).length;
   if (usable < minUsableRecords) {
     return {
       code: "TOO_FEW_USABLE",
@@ -119,7 +119,7 @@ export function selectPriceUniverse(
   const reserve = options.reserve ?? 5;
   const minUsableRecords = options.minUsableRecords ?? 3;
   const always = new Set(
-    (options.alwaysInclude ?? ["SPY"]).map((t) => t.toUpperCase()),
+    (options.alwaysInclude ?? ["SPY"]).map((symbol) => symbol.toUpperCase()),
   );
   const capacity = maxSymbols - reserve;
 
@@ -130,13 +130,13 @@ export function selectPriceUniverse(
   const fresh: { ticker: string; usable: number }[] = [];
   const byTicker = new Map<string, PriceUniverseCandidate>();
 
-  for (const c of candidates) {
-    const ticker = c.ticker.toUpperCase();
+  for (const candidate of candidates) {
+    const ticker = candidate.ticker.toUpperCase();
     if (always.has(ticker)) continue;
-    byTicker.set(ticker, c);
-    const problem = ineligibility(c, minUsableRecords);
+    byTicker.set(ticker, candidate);
+    const problem = ineligibility(candidate, minUsableRecords);
 
-    if (c.hasOpenPosition) {
+    if (candidate.hasOpenPosition) {
       forced.add(ticker);
       if (problem) {
         alerts.push({
@@ -151,29 +151,29 @@ export function selectPriceUniverse(
       dropped.push({ ticker, ...problem });
       continue;
     }
-    if (c.fetchedThisMonth) alreadyFetched.push(ticker);
+    if (candidate.fetchedThisMonth) alreadyFetched.push(ticker);
     else
-      fresh.push({ ticker, usable: c.records.filter((r) => r.usable).length });
+      fresh.push({ ticker, usable: candidate.records.filter((record) => record.usable).length });
   }
 
   const selected = new Set<string>([...forced, ...alreadyFetched]);
-  fresh.sort((a, b) => b.usable - a.usable || (a.ticker < b.ticker ? -1 : 1));
-  for (const f of fresh) {
+  fresh.sort((first, second) => second.usable - first.usable || (first.ticker < second.ticker ? -1 : 1));
+  for (const entry of fresh) {
     if (selected.size < capacity) {
-      selected.add(f.ticker);
+      selected.add(entry.ticker);
     } else {
       dropped.push({
-        ticker: f.ticker,
+        ticker: entry.ticker,
         code: "OVER_BUDGET",
-        detail: `over the symbol budget (capacity ${capacity}); ${f.usable} usable record(s)`,
+        detail: `over the symbol budget (capacity ${capacity}); ${entry.usable} usable record(s)`,
       });
     }
   }
 
   for (const ticker of selected) {
-    const c = byTicker.get(ticker);
-    const newest = c?.records[c.records.length - 1];
-    if (newest?.issues.some((i) => i.code === "STALE_SERIES")) {
+    const candidate = byTicker.get(ticker);
+    const newest = candidate?.records[candidate.records.length - 1];
+    if (newest?.issues.some((issue) => issue.code === "STALE_SERIES")) {
       alerts.push({
         ticker,
         code: "STALE_SERIES",
@@ -182,8 +182,8 @@ export function selectPriceUniverse(
     }
   }
 
-  const byTickerAsc = (a: { ticker: string }, b: { ticker: string }) =>
-    a.ticker < b.ticker ? -1 : a.ticker > b.ticker ? 1 : 0;
+  const byTickerAsc = (first: { ticker: string }, second: { ticker: string }) =>
+    first.ticker < second.ticker ? -1 : first.ticker > second.ticker ? 1 : 0;
   return {
     tickers: [...selected].sort(),
     dropped: dropped.sort(byTickerAsc),

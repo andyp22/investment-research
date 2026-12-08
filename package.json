@@ -28,7 +28,7 @@
     "test:db:up": "docker compose --profile test up -d --wait db-test",
     "test:integration": "vitest run --config vitest.integration.config.mts",
     "test:watch": "vitest --no-isolate",
-    "verify": "pnpm test && pnpm tsc --noEmit"
+    "verify": "pnpm test && pnpm tsc --noEmit && pnpm lint"
   },
   "dependencies": {
     "cheerio": "^1.2.0",

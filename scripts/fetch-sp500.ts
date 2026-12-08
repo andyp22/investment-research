@@ -34,8 +34,8 @@ type Column = (typeof COLUMNS)[number];
 type Company = Record<Column, string>;
 
 // "GICS Sub-Industry" -> "gics_sub_industry"
-const normalizeHeader = (s: string): string =>
-  s
+const normalizeHeader = (text: string): string =>
+  text
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
@@ -66,7 +66,7 @@ async function fetchSp500(): Promise<Company[]> {
     .map((_, th) => normalizeHeader(cellText($, th)))
     .get();
 
-  const missing = COLUMNS.filter((c) => !headers.includes(c));
+  const missing = COLUMNS.filter((column) => !headers.includes(column));
   if (missing.length) {
     throw new Error(
       `Table is missing expected columns: ${missing.join(", ")}. Found: ${headers.join(", ")}`,
@@ -85,12 +85,12 @@ async function fetchSp500(): Promise<Company[]> {
       if (cells.length !== headers.length) return; // skip malformed/spacer rows
 
       const rec: Record<string, string> = {};
-      headers.forEach((h, i) => {
-        rec[h] = cells[i];
+      headers.forEach((header, position) => {
+        rec[header] = cells[position];
       });
 
       const row = {} as Company;
-      for (const c of COLUMNS) row[c] = rec[c];
+      for (const column of COLUMNS) row[column] = rec[column];
       rows.push(row);
     });
 
@@ -98,8 +98,8 @@ async function fetchSp500(): Promise<Company[]> {
   return rows;
 }
 
-const csvEscape = (s: string): string =>
-  /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+const csvEscape = (text: string): string =>
+  /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 
 async function main(): Promise<void> {
   const outPath = process.argv[2] ?? DEFAULT_OUT;
@@ -108,8 +108,8 @@ async function main(): Promise<void> {
   const rows = await fetchSp500();
 
   const lines = [COLUMNS.join(",")];
-  for (const r of rows)
-    lines.push(COLUMNS.map((c) => csvEscape(r[c])).join(","));
+  for (const row of rows)
+    lines.push(COLUMNS.map((column) => csvEscape(row[column])).join(","));
 
   await mkdir(dirname(outPath), { recursive: true });
   await writeFile(outPath, lines.join("\n") + "\n", "utf8");

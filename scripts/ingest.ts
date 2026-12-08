@@ -32,17 +32,17 @@ async function main() {
     const path = args[0] ?? "data/sp500_companies.csv";
     const entries = parseUniverseCsv(readFileSync(path, "utf8"));
     console.log(`Read ${entries.length} rows from ${path}`);
-    const r = await ingestUniverse(db, client, entries);
+    const result = await ingestUniverse(db, client, entries);
     console.log(
-      `\nLoaded ${r.loaded} companies; marked ${r.removed} as removed.`,
+      `\nLoaded ${result.loaded} companies; marked ${result.removed} as removed.`,
     );
-    if (r.duplicateShareClasses.length)
+    if (result.duplicateShareClasses.length)
       console.log(
-        `Extra share classes (same company): ${r.duplicateShareClasses.join(", ")}`,
+        `Extra share classes (same company): ${result.duplicateShareClasses.join(", ")}`,
       );
-    if (r.unresolved.length)
-      console.log(`Tickers not found in SEC list: ${r.unresolved.join(", ")}`);
-    for (const f of r.failed) console.log(`FAILED ${f.ticker}: ${f.error}`);
+    if (result.unresolved.length)
+      console.log(`Tickers not found in SEC list: ${result.unresolved.join(", ")}`);
+    for (const failure of result.failed) console.log(`FAILED ${failure.ticker}: ${failure.error}`);
     return;
   }
 
@@ -80,17 +80,17 @@ async function main() {
 
     let ok = 0;
     const failed: string[] = [];
-    for (const [n, c] of targets.entries()) {
+    for (const [position, company] of targets.entries()) {
       try {
-        const r = await ingestCompanyFacts(db, client, c);
+        const result = await ingestCompanyFacts(db, client, company);
         ok++;
         console.log(
-          `[${n + 1}/${targets.length}] ${c.ticker}: ${r.rows} rows, latest filing ${r.latestFiled ?? "-"}`,
+          `[${position + 1}/${targets.length}] ${company.ticker}: ${result.rows} rows, latest filing ${result.latestFiled ?? "-"}`,
         );
-      } catch (e) {
-        failed.push(c.ticker);
+      } catch (error) {
+        failed.push(company.ticker);
         console.log(
-          `[${n + 1}/${targets.length}] ${c.ticker}: FAILED ${e instanceof Error ? e.message : e}`,
+          `[${position + 1}/${targets.length}] ${company.ticker}: FAILED ${error instanceof Error ? error.message : error}`,
         );
       }
     }
@@ -104,8 +104,8 @@ async function main() {
 }
 
 main()
-  .catch((e) => {
-    console.error(e);
+  .catch((error) => {
+    console.error(error);
     process.exitCode = 1;
   })
   .finally(() => pool.end());

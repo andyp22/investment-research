@@ -1,17 +1,20 @@
 # Handoff
 
-Last updated: 2026-12-06. Rewrite this file at the end of every session.
+Last updated: 2026-12-07. Rewrite this file at the end of every session.
 Keep it under 60 lines. Finished items move to the changelog. Design facts live in `architecture.md`; the plan lives in `roadmap.md`.
 
 ## State
 
-- Sessions 2 and 3a are finished. Prices, corporate actions and the first `fundamentals-2` snapshot (500 rows for 2026-12-01, 301 scored) are stored. [verified 2026-12-05]
-- `price_daily` holds 1,970,700 raw bars for 495 symbols. December symbol count at Tiingo: 495 of 500. [verified] 0 raw close revisions. 494 of 495 are current to 2026-12-04; AES stops at 2026-12-02 (likely delisted [inferred], issue 36).
-- The nightly job runs from Windows Task Scheduler (`InvestmentNightly`, 7 pm local): `scripts/nightly.sh` runs database up, price sync, SEC facts refresh, snapshot, then backup. Only a short weekend run has been seen (requested 2, backup OK) [owner-reported log]. The facts refresh and snapshot steps have not run live. No full weekday pass yet.
-- This session (2026-12-05 to 06) added a test database and a large test suite, fixed eight bugs test first, and fixed the backup identity problem. Details: `CHANGELOG.md` 2026-12-06. Unit tests 972, integration tests 123, both passed 2026-12-06 [verified].
-- Backup incident: four backups from 2026-12-05 (stamps 195304, 195658, 195720, 200005) held a stale empty database. The owner deleted them on 2026-12-06 [owner-reported; folder checked]. Kept: 162108, 194904, 231410, 233110. Docker Desktop's WSL integration is now off [owner-reported]. `backup-db.sh` now refuses on an identity mismatch.
-- The code and tests are committed in `15059f3` on branch `ci/test-updates` (not merged to main). The end-of-session doc changes are not committed yet. The senior-developer review of that commit found no blocker (approve with nits, 2026-12-06).
-- Nothing past scoring is built. Screener, auth, SnapTrade, backtests, and AWS have not started.
+Results tagged [verified] come from Claude's runs. The owner has not checked them.
+
+- Sessions 2 and 3a are finished. Nothing past scoring is built (no screener, auth, SnapTrade, backtests or AWS).
+- Current methodology: `fundamentals-4`, 305 candidates in a dry run [verified]. No stored `fundamentals-4` snapshot has been seen yet. The 2026-12-07 7 pm nightly should write the first one.
+- Latest checks: 1055 unit tests and 133 integration tests pass; typecheck and lint pass [verified]. `pnpm verify` includes lint.
+- Closed this session: issues 4, 15, 22, 29, 38, 39, 40, 41, 46 to 50, and parts of 26 (VRSN) and 27 (`added_on`). Opened: 51 and 52. One-letter names were also cleaned up. Details: `CHANGELOG.md`.
+- Nightly job (Windows Task Scheduler `InvestmentNightly`, 7 pm local, `scripts/nightly.sh`): the 2026-12-06 (Sunday) run completed every step: facts 500 ok, 0 failed; 500 `fundamentals-2` snapshot rows; `RESULT: OK` [verified]. No full weekday price pass yet.
+- Prices: `price_revisions` is 0 [verified]. AES is not yet flagged as likely delisted; the flag needs 5 or more days behind SPY (issue 36).
+- Git: branch `ci/known-issues-first-pass`. Latest commits seen in `git log`: e6f2bc9, ed49413, fcd02dc, c406d0a, e66eac3, 670ee51, 10b7925, f811b4d (issue 50). The pull request to main is open [owner-reported]; whether it includes the newest commits is [unchecked] (`gh` is not installed).
+- Docker Desktop's WSL integration must stay off [owner-reported off]. `backup-db.sh` refuses on a database identity mismatch.
 
 ## Standing rules from the owner
 
@@ -20,19 +23,22 @@ Keep it under 60 lines. Finished items move to the changelog. Design facts live 
 
 ## Next work, in order
 
-1. **Commit the docs** (README, handoff, CHANGELOG, known issues, decisions), then open the pull request from `ci/test-updates` to main.
-2. **Fix the remaining review follow-ups, test first** (issues 43 and 45): the test-database guard's same-server check rarely has a production URL to compare; the backup guard cannot see two stale engines. Issues 42 and 44 are fixed.
-3. **Check the first weekday nights of the nightly job.**
-   - Read the `RESULT:` line and the `Done.` line. A full pass takes about 10.3 hours.
-   - The backup step now fails loudly if the Docker engines differ.
-   - Confirm the PC stayed awake (no gaps in `price_request_log`) [unchecked: sleep settings].
-   - After 3 or more nights, read `price_revisions` (expect 0). Check AES is flagged as likely delisted.
-   - Add the nightly split sanity warning (roadmap).
-4. **Check the SEC facts refresh and daily snapshot** (`ingest facts --all --max-age-days=7`). After the first weekday night, `db-counts.ts` should show a new as-of date with 500 rows. Check the `Done: N ok, M failed` line.
-5. **Session 3b: valuation scoring.** Ask `investment-expert` first (R8).
-6. **Decide on `no_dilution`** (issue 33). Fix share unit scale errors first (issue 29).
-7. **Owner decisions pending:** `toSplitFraction` tolerance (issue 37); SIC 6xxx routing (issue 38).
-8. **Read Tiingo's full terms** before any multi-user step.
+1. **Commit** (owner): these docs. Then check that the pull request has the newest commits.
+2. **Check the nightly log** `data/price-sync-2026-12-07.log`:
+   - `RESULT:` and `Done.` lines (price pass and facts refresh). A full price pass takes about 10.3 hours.
+   - The first `fundamentals-4` snapshot (500 rows).
+   - No "gave no rows" failures (the issue 50 check).
+   - The PC stayed awake (no gaps in `price_request_log`) [unchecked: sleep settings].
+3. **After 3 or more weekday nights:** check `price_revisions` (expect 0) and that AES is flagged. Then run `pnpm refresh:sp500`.
+4. **Start session 3b** (owner's choice), tests first: the cover-page share count extractor field.
+   - Tests: multi-class sums, split adjustment, as-of filing date, cross-check against `sharesOutstanding`.
+   - Add any `dei` tag to `src/lib/sec/schemas.ts`.
+   - `sharesOutstanding` can now be null (MCD FY2023-2025, COP FY2016-2019). Read issue 52 before the cross-check.
+5. **Then the rest of 3b** (`valuation-1`), **then 3c** (forward-test log). See `roadmap.md` and `decisions.md`, section "Valuation and validation".
+
+Not tied to a session: the nightly split sanity warning (`roadmap.md`).
+
+Owner's task: read Tiingo's full terms before any multi-user step.
 
 ## Constraints for the nightly sync
 
@@ -42,14 +48,12 @@ Keep it under 60 lines. Finished items move to the changelog. Design facts live 
 
 ## Open items
 
-- Data gaps: issues 13, 24, 26. Share scale errors: 29. CRWD tag mix: 30. 11 companies keep a share step (32).
-- New, unfixed: issues 37 to 41 (split fraction tolerance, SIC routing, no response validation or Zod, dry run message, redundant line).
-- Financials and real estate have no scoring model. `universe_members.added_on` is null.
-- CLX and FERG show STALE_SERIES (issue 14).
+- Data gaps: issues 13, 14 (CLX, FERG, SKYD are stale), 24, 26. Share data: 30, 32, 52. Debt source can change between years: 51. Split fraction tolerance: 37.
+- Financials and real estate have no scoring model. `universe_members.added_on` is not point-in-time membership (issue 27).
 
 ## Check first next session
 
-- Read the end of the last nightly log: `RESULT:`, `Done.`, and any `Stopping the run`, `HTTP 4` or `parse failed` lines.
-- Run `scripts/db-counts.ts` (read-only role). Expect `price_revisions` 0.
+- The nightly log: `RESULT:`, `Done.`, and any `Stopping the run`, `HTTP 4`, `parse failed` or "gave no rows" lines.
+- Run `scripts/db-counts.ts` (read-only role).
 - Confirm Docker Desktop's WSL integration is still off (`ls -l /var/run/docker.sock` should show the native dockerd).
-- Run `pnpm verify`.
+- Run `git status` and `git log`, then `pnpm verify`.

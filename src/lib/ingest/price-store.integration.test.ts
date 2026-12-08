@@ -4,6 +4,7 @@ import * as schema from "../db/schema";
 import { connectTestDb } from "../db/test-db";
 import {
   ensureBenchmarkCompany,
+  findCompanyIdByCik,
   loadFetchStateEntries,
   loadNewestBarDates,
   loadRecentRequestTimes,
@@ -85,6 +86,19 @@ describe("ensureBenchmarkCompany", () => {
     expect(id).toBe(existing!.id);
     const [row] = await db.select().from(schema.companies);
     expect(row).toMatchObject({ ticker: "OLD", scoringRoute: "industrial" });
+  });
+});
+
+describe("findCompanyIdByCik", () => {
+  it("returns the id of the company with that cik", async () => {
+    await addCompany("OTHER");
+    const [spy] = await db.insert(schema.companies).values({ cik: 884394, ticker: "SPY" }).returning({ id: schema.companies.id });
+    expect(await findCompanyIdByCik(db, 884394)).toBe(spy!.id);
+  });
+
+  it("returns null and creates nothing when there is no such company", async () => {
+    expect(await findCompanyIdByCik(db, 884394)).toBeNull();
+    expect(await db.$count(schema.companies)).toBe(0);
   });
 });
 

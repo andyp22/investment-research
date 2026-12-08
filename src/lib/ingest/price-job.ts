@@ -15,6 +15,7 @@ import {
 import { planFetchWindow, planPriceSync } from "./price-sync";
 import {
   ensureBenchmarkCompany,
+  findCompanyIdByCik,
   loadFetchStateEntries,
   loadNewestBarDates,
   loadRecentRequestTimes,
@@ -184,9 +185,10 @@ export async function runPriceJob(
   }
 
   // 2. Build the queue.
+  // A dry run writes nothing, so it only looks SPY up.
   const benchmarkCompanyId = options.execute
     ? await ensureBenchmarkCompany(db, BENCHMARK)
-    : null;
+    : await findCompanyIdByCik(db, BENCHMARK.cik);
   const companyIdBySymbol = new Map(loaded.companyIdByTicker);
   if (benchmarkCompanyId !== null) {
     companyIdBySymbol.set(BENCHMARK_SYMBOL, benchmarkCompanyId);

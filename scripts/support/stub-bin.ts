@@ -29,7 +29,14 @@ if [ "$1" = "compose" ] && [ "$2" = "exec" ]; then
       esac ;;
     psql)
       case "$*" in
-        *system_identifier*) printf "%s\\r\\n" "\${STUB_DUMP_SERVER_ID-111}" ;;
+        *system_identifier*)
+          if [ -n "\${STUB_DUMP_ID_STATUS:-}" ]; then exit "\$STUB_DUMP_ID_STATUS"; fi
+          printf "%s\\r\\n" "\${STUB_DUMP_SERVER_ID-111}" ;;
+        *"count(*) from "*)
+          all_arguments="$*"; table_name="\${all_arguments##*from }"; table_name="\${table_name%%[[:space:]]*}"
+          override_name="STUB_COUNT_$table_name"
+          if [ -n "\${!override_name+set}" ]; then echo "\${!override_name}"; else echo "\${STUB_COUNT:-42}"; fi
+          if [ -n "\${STUB_COUNT_STATUS:-}" ]; then exit "\$STUB_COUNT_STATUS"; fi ;;
         *) echo "\${STUB_COUNT:-42}" ;;
       esac
       exit 0 ;;

@@ -1,4 +1,4 @@
-import { and, eq, isNull, notInArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray, or } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import type * as schema from "../db/schema";
 import { companies, universeMembers } from "../db/schema";
@@ -38,9 +38,10 @@ export async function ingestUniverse(
   };
   const seenCiks = new Set<number>();
   const keptCompanyIds: number[] = [];
+  const failedCiks: number[] = [];
   const today = new Date().toISOString().slice(0, 10);
 
-  for (const [n, entry] of entries.entries()) {
+  for (const [position, entry] of entries.entries()) {
     try {
       const cik =
         entry.cik ?? (await client.lookupTicker(entry.ticker))?.cik ?? null;
@@ -97,22 +98,40 @@ export async function ingestUniverse(
         })
         .onConflictDoUpdate({
           target: [universeMembers.universe, universeMembers.companyId],
-          set: { removedOn: null },
+          set: {
+            removedOn: null,
+            // A list without a date must not erase the stored one.
+            ...(entry.dateAdded ? { addedOn: entry.dateAdded } : {}),
+          },
         });
 
       keptCompanyIds.push(row.id);
       result.loaded++;
-      if ((n + 1) % 25 === 0) log(`  universe: ${n + 1}/${entries.length}`);
-    } catch (e) {
+      if ((position + 1) % 25 === 0) log(`  universe: ${position + 1}/${entries.length}`);
+    } catch (error) {
+      if (entry.cik !== null) failedCiks.push(entry.cik);
       result.failed.push({
         ticker: entry.ticker,
-        error: e instanceof Error ? e.message : String(e),
+        error: error instanceof Error ? error.message : String(error),
       });
     }
   }
 
   // Anyone not in this load is no longer a member. Only do this if the load looks healthy.
   if (keptCompanyIds.length > 0 && result.failed.length < entries.length / 10) {
+    // A failed entry is still on the list. Its lookup failing says nothing about membership.
+    if (result.failed.length > 0) {
+      const onListButFailed = await db
+        .select({ id: companies.id })
+        .from(companies)
+        .where(
+          or(
+            inArray(companies.ticker, result.failed.map((failure) => failure.ticker)),
+            inArray(companies.cik, failedCiks),
+          ),
+        );
+      keptCompanyIds.push(...onListButFailed.map((company) => company.id));
+    }
     const gone = await db
       .update(universeMembers)
       .set({ removedOn: today })

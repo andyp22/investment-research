@@ -16,12 +16,12 @@ It is a research tool, not financial advice. Benchmark everything against SPY.
 
 ## Commands
 
-- Check (tests + typecheck): `pnpm verify`. One test file: `pnpm test PATH`
+- Check (tests + typecheck + lint): `pnpm verify`. One test file: `pnpm test PATH`
 - Coverage: `pnpm test:coverage`. Integration tests and the test database (port 5433): `pnpm test:db:up`, `pnpm test:db:push`, `pnpm test:integration`. Details: `README.md`, section "Testing".
 - Typecheck: `pnpm tsc --noEmit`
 - Script: `pnpm tsx --env-file=.env.local scripts/NAME.ts`
 - Ingest: `pnpm run ingest universe` or `pnpm run ingest facts TICKER` (no `--` before args)
-- Reset database: `pnpm run db:reset` (backs up first, then wipes and re-creates the schema). Re-create the read-only role afterwards.
+- Reset database: `pnpm run db:reset` (backs up first, then wipes and re-creates the schema). Re-create the read-only role afterwards. It stops if `companies` or `price_daily` is empty; manual steps: `README.md`, section "Backup and restore".
 - Backup: `pnpm run db:backup`. Restore steps: `README.md`, section "Backup and restore".
 - Row counts (read-only role): `pnpm tsx --env-file=.env.local scripts/db-counts.ts`
 
@@ -35,7 +35,7 @@ Full list and reasons: `docs/decisions.md`. Ask the owner before you change any 
 - Prefer rules computed from data over manual lists.
 - Piotroski and Altman Z' are our own code in `src/lib/scoring`.
 - A company with no records, an unusable newest record, or a stale series is not scored.
-- The current ranking is `fundamentals-2`. It is a quality filter, not a valuation.
+- The current ranking is `fundamentals-4`. It is a quality filter, not a valuation.
 - Fidelity sync uses SnapTrade, read-only. Never scrape.
 
 ## Code rules

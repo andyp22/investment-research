@@ -1,3 +1,9 @@
+import {
+  assertShape,
+  companyFactsSchema,
+  submissionsSchema,
+  tickerListSchema,
+} from "./schemas";
 import type { CompanyFacts, SubmissionsSummary, TickerEntry } from "./types";
 
 export class SecHttpError extends Error {
@@ -23,7 +29,7 @@ export interface SecClientOptions {
   fetchImpl?: typeof fetch;
 }
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const TICKERS_URL = "https://www.sec.gov/files/company_tickers.json";
 const FACTS_URL = (cik: number) =>
@@ -91,9 +97,10 @@ export class SecClient {
   /** Ticker -> CIK map. Fetched once per client instance. */
   getTickerMap(): Promise<Map<string, TickerEntry>> {
     if (!this.tickerMap) {
-      this.tickerMap = this.getJson<
-        Record<string, { cik_str: number; ticker: string; title: string }>
-      >(TICKERS_URL).then((raw) => {
+      this.tickerMap = this.getJson<unknown>(TICKERS_URL).then((body) => {
+        const raw = assertShape<
+          Record<string, { cik_str: number; ticker: string; title: string }>
+        >(tickerListSchema, body, TICKERS_URL);
         const map = new Map<string, TickerEntry>();
         for (const row of Object.values(raw)) {
           map.set(row.ticker.toUpperCase(), {
@@ -117,27 +124,32 @@ export class SecClient {
     return map.get(normalizeTicker(ticker)) ?? null;
   }
 
-  getCompanyFacts(cik: number): Promise<CompanyFacts> {
-    return this.getJson<CompanyFacts>(FACTS_URL(cik));
+  async getCompanyFacts(cik: number): Promise<CompanyFacts> {
+    const url = FACTS_URL(cik);
+    return assertShape<CompanyFacts>(
+      companyFactsSchema,
+      await this.getJson<unknown>(url),
+      url,
+    );
   }
 
   /** Company profile, including SIC industry code. */
   async getSubmissions(cik: number): Promise<SubmissionsSummary> {
-    const raw = await this.getJson<{
-      cik?: string | number;
-      name?: string;
-      sic?: string;
-      sicDescription?: string;
-      exchanges?: string[];
-      tickers?: string[];
-    }>(SUBMISSIONS_URL(cik));
+    const url = SUBMISSIONS_URL(cik);
+    const raw = assertShape<{
+      name: string | null;
+      sic: string | number | null;
+      sicDescription: string | null;
+      exchanges: (string | null)[];
+      tickers: string[];
+    }>(submissionsSchema, await this.getJson<unknown>(url), url);
     return {
       cik,
-      name: raw.name ?? null,
+      name: raw.name,
       sic: raw.sic ? String(raw.sic) : null,
-      sicDescription: raw.sicDescription ?? null,
-      exchanges: raw.exchanges ?? [],
-      tickers: raw.tickers ?? [],
+      sicDescription: raw.sicDescription,
+      exchanges: raw.exchanges,
+      tickers: raw.tickers,
     };
   }
 }

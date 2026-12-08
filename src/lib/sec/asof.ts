@@ -60,47 +60,95 @@ interface Hit {
   firstVal: number;
 }
 
+/**
+ * A share count this many times above or below the company's typical count is a unit scale error (issue 29).
+ * Errors are about 1,000x or 1,000,000x. Real splits reach 200x (EXE, 1-for-200).
+ */
+const SHARES_SCALE_LIMIT = 500;
+/** Only values in this range help to set the typical count. S&P 500 counts lie between about 1.4 million and 25 billion. */
+const PLAUSIBLE_SHARES = { min: 1_000_000, max: 100_000_000_000 };
+
+const SHARE_TAGS = new Set(CONCEPTS.sharesOutstanding.map((candidate) => candidate.tag));
+
+const isShareRow = (row: FactRow): boolean =>
+  row.unit === UNIT_FOR.sharesOutstanding && SHARE_TAGS.has(row.tag);
+
+/**
+ * The 75th percentile of the plausible share counts in `rows`, or null. High, because most scale errors
+ * are too small and some companies filed in thousands for years. Pass only rows visible on the as-of date.
+ */
+function typicalShares(rows: FactRow[]): number | null {
+  const values = rows
+    .filter(
+      (row) => isShareRow(row) && row.value >= PLAUSIBLE_SHARES.min && row.value <= PLAUSIBLE_SHARES.max,
+    )
+    .map((row) => row.value)
+    .sort((left, right) => left - right);
+  return values[Math.floor(values.length * 0.75)] ?? null;
+}
+
 /** Rows visible on the as-of date, indexed by (tag, unit) then period end. */
 class AsOfStore {
   private byTag = new Map<string, Map<string, Hit>>();
+  /** Period ends where a share count was ignored as a scale error. */
+  readonly badShareEnds = new Set<string>();
+  /** Period ends where a share count of zero or less was ignored. */
+  readonly zeroShareEnds = new Set<string>();
+  private badShareKeys = new Set<string>();
 
   constructor(rows: FactRow[], asOf: string) {
-    for (const r of rows) {
-      if (r.filedDate > asOf) continue; // not public yet
-      const key = `${r.tag}|${r.unit}`;
+    const visible = rows.filter((row) => row.filedDate <= asOf); // the rest is not public yet
+    const typical = typicalShares(visible);
+    for (const row of visible) {
+      // Dropped before indexing, so another filing or tag for the period can take its place.
+      if (
+        typical !== null &&
+        isShareRow(row) &&
+        (row.value > typical * SHARES_SCALE_LIMIT || row.value < typical / SHARES_SCALE_LIMIT)
+      ) {
+        (row.value > 0 ? this.badShareEnds : this.zeroShareEnds).add(row.periodEnd);
+        this.badShareKeys.add(`${row.tag}|${row.periodEnd}`);
+        continue;
+      }
+      const key = `${row.tag}|${row.unit}`;
       let idx = this.byTag.get(key);
       if (!idx) {
         idx = new Map();
         this.byTag.set(key, idx);
       }
       const hit: Hit = {
-        val: r.value,
-        tag: r.tag,
-        end: r.periodEnd,
-        filed: r.filedDate,
-        firstFiled: r.filedDate,
-        accn: r.accn,
-        firstVal: r.value,
+        val: row.value,
+        tag: row.tag,
+        end: row.periodEnd,
+        filed: row.filedDate,
+        firstFiled: row.filedDate,
+        accn: row.accn,
+        firstVal: row.value,
       };
-      const prev = idx.get(r.periodEnd);
+      const prev = idx.get(row.periodEnd);
       if (!prev) {
-        idx.set(r.periodEnd, hit);
+        idx.set(row.periodEnd, hit);
         continue;
       }
       // Latest filing wins (restatements); earliest filing date is remembered as firstFiled.
       const isNewer =
-        r.filedDate > prev.filed ||
-        (r.filedDate === prev.filed && r.accn > prev.accn);
-      const isEarliest = r.filedDate < prev.firstFiled;
-      const firstFiled = isEarliest ? r.filedDate : prev.firstFiled;
-      const firstVal = isEarliest ? r.value : prev.firstVal;
+        row.filedDate > prev.filed ||
+        (row.filedDate === prev.filed && row.accn > prev.accn);
+      const isEarliest = row.filedDate < prev.firstFiled;
+      const firstFiled = isEarliest ? row.filedDate : prev.firstFiled;
+      const firstVal = isEarliest ? row.value : prev.firstVal;
       idx.set(
-        r.periodEnd,
+        row.periodEnd,
         isNewer
           ? { ...hit, firstFiled, firstVal }
           : { ...prev, firstFiled, firstVal },
       );
     }
+  }
+
+  /** True when the tag was filed for the period, even if every value was ignored. */
+  reported(tag: string, unit: string, end: string): boolean {
+    return this.get(tag, unit, end) !== null || this.badShareKeys.has(`${tag}|${end}`);
   }
 
   get(tag: string, unit: string, end: string): Hit | null {
@@ -109,17 +157,17 @@ class AsOfStore {
 
   /** First candidate in priority order with a value for this exact period end. */
   find(candidates: Candidate[], unit: string, end: string): Hit | null {
-    for (const c of candidates) {
-      const h = this.get(c.tag, unit, end);
-      if (h) return h;
+    for (const candidate of candidates) {
+      const hit = this.get(candidate.tag, unit, end);
+      if (hit) return hit;
     }
     return null;
   }
 
   ends(candidates: Candidate[], unit: string): string[] {
     const out = new Set<string>();
-    for (const c of candidates) {
-      const idx = this.byTag.get(`${c.tag}|${unit}`);
+    for (const candidate of candidates) {
+      const idx = this.byTag.get(`${candidate.tag}|${unit}`);
       if (idx) for (const end of idx.keys()) out.add(end);
     }
     return [...out];
@@ -132,11 +180,11 @@ class AsOfStore {
     end: string,
   ): Hit | null {
     let nonPositive: Hit | null = null;
-    for (const c of candidates) {
-      const h = this.get(c.tag, unit, end);
-      if (!h) continue;
-      if (h.val > 0) return h;
-      nonPositive ??= h;
+    for (const candidate of candidates) {
+      const hit = this.get(candidate.tag, unit, end);
+      if (!hit) continue;
+      if (hit.val > 0) return hit;
+      nonPositive ??= hit;
     }
     return nonPositive;
   }
@@ -149,13 +197,13 @@ const issue = (
 ): Issue => ({ level, code, message });
 
 function provenanceFrom(hits: Hit[], derived: boolean): Provenance {
-  const latest = hits.reduce((a, b) => (b.filed > a.filed ? b : a));
+  const latest = hits.reduce((newest, hit) => (hit.filed > newest.filed ? hit : newest));
   return {
-    tags: hits.map((h) => h.tag),
+    tags: hits.map((hit) => hit.tag),
     filed: latest.filed,
     // A combined value was only fully public once its last component was.
     firstFiled: hits.reduce(
-      (m, h) => (h.firstFiled > m ? h.firstFiled : m),
+      (newest, hit) => (hit.firstFiled > newest ? hit.firstFiled : newest),
       hits[0]!.firstFiled,
     ),
     accn: latest.accn,
@@ -179,13 +227,15 @@ function chooseTags(
     const pick = (positiveOnly: boolean): Candidate | null => {
       let best: Candidate | null = null;
       let bestCoverage = 0;
-      for (const c of CONCEPTS[field]) {
-        const coverage = ends.filter((e) => {
-          const h = store.get(c.tag, unit, e);
-          return h !== null && (!positiveOnly || h.val > 0);
-        }).length;
+      for (const candidate of CONCEPTS[field]) {
+        // Ignored share values still count, so a few scale errors do not move the whole series to another tag.
+        const coverage = ends.filter((end) =>
+          positiveOnly
+            ? (store.get(candidate.tag, unit, end)?.val ?? 0) > 0
+            : store.reported(candidate.tag, unit, end),
+        ).length;
         if (coverage > bestCoverage) {
-          best = c;
+          best = candidate;
           bestCoverage = coverage;
         }
       }
@@ -200,18 +250,21 @@ function chooseTags(
 /**
  * Total debt = long-term debt (noncurrent) + current debt. Mirrors the debt rules documented in concepts.ts.
  * Composite, so it keeps per-period priority fall-through rather than one tag per series.
+ * The sum is then raised to the largest of the DEBT.floor tags and SeniorNotes, if bigger (never added).
+ * The floor is per period, so a debt series can change source between years (issue 51).
  * Null means unknown (no debt reported OR not tagged), never zero.
  */
 function findTotalDebt(
   store: AsOfStore,
   end: string,
-): { val: number; hits: Hit[] } | null {
+  allowSeniorNotes: boolean,
+): { val: number; hits: Hit[]; neededHits: Hit[] } | null {
   const hits: Hit[] = [];
   let total = 0;
-  const add = (h: Hit | null): void => {
-    if (h) {
-      hits.push(h);
-      total += h.val;
+  const add = (hit: Hit | null): void => {
+    if (hit) {
+      hits.push(hit);
+      total += hit.val;
     }
   };
   const noncurrent = store.find(DEBT.longTermNoncurrent, DEFAULT_UNIT, end);
@@ -226,19 +279,30 @@ function findTotalDebt(
       add(store.find(DEBT.shortTermBorrowings, DEFAULT_UNIT, end));
     }
   } else {
-    const lt = store.find(DEBT.longTermTotal, DEFAULT_UNIT, end);
+    let lt = store.find(DEBT.longTermTotal, DEFAULT_UNIT, end);
+    if (!lt && allowSeniorNotes) {
+      const seniorNotes = store.find(DEBT.seniorNotesFallback, DEFAULT_UNIT, end);
+      if (seniorNotes && seniorNotes.val > 0) lt = seniorNotes;
+    }
     if (lt) {
       add(lt);
       add(store.find(DEBT.commercialPaper, DEFAULT_UNIT, end));
       add(store.find(DEBT.shortTermBorrowings, DEFAULT_UNIT, end));
     }
   }
-  return hits.length > 0 ? { val: total, hits } : null;
+  if (hits.length === 0) return null;
+  let result = { val: total, hits, neededHits: [] as Hit[] };
+  for (const candidate of [...DEBT.floor, ...DEBT.seniorNotesFallback]) {
+    const hit = store.find([candidate], DEFAULT_UNIT, end);
+    // A floor value needs a sum to raise, so it is not public before the sum's parts are.
+    if (hit && hit.val > result.val) result = { val: hit.val, hits: [hit], neededHits: hits };
+  }
+  return result;
 }
 
 function emptyRecord(periodEnd: string): AnnualRecord {
   const values = {} as Record<NumericField, number | null>;
-  for (const f of NUMERIC_FIELDS) values[f] = null;
+  for (const field of NUMERIC_FIELDS) values[field] = null;
   return {
     ...values,
     periodEnd,
@@ -254,6 +318,7 @@ function buildRecord(
   end: string,
   chosen: Partial<Record<NumericField, Candidate>>,
   options: AsOfOptions,
+  allowSeniorNotes: boolean,
 ): AnnualRecord {
   const rec = emptyRecord(end);
   const policy = options.tagPolicy ?? "fallback";
@@ -263,10 +328,14 @@ function buildRecord(
 
   for (const field of NUMERIC_FIELDS) {
     if (field === "totalDebt") {
-      const debt = findTotalDebt(store, end);
+      const debt = findTotalDebt(store, end, allowSeniorNotes);
       if (debt) {
         rec.totalDebt = debt.val;
-        rec.provenance.totalDebt = provenanceFrom(debt.hits, true);
+        const provenance = provenanceFrom(debt.hits, true);
+        rec.provenance.totalDebt = {
+          ...provenance,
+          firstFiled: provenanceFrom([...debt.hits, ...debt.neededHits], true).firstFiled,
+        };
       }
       continue;
     }
@@ -358,12 +427,12 @@ function buildRecord(
 /** Warn on a 2x or larger change in share count versus the last record that has one. */
 function validateShares(records: AnnualRecord[]): void {
   let last: { end: string; val: number } | null = null;
-  for (const r of records) {
-    if (r.sharesOutstanding === null || r.sharesOutstanding <= 0) continue;
+  for (const record of records) {
+    if (record.sharesOutstanding === null || record.sharesOutstanding <= 0) continue;
     if (last) {
-      const ratio = r.sharesOutstanding / last.val;
+      const ratio = record.sharesOutstanding / last.val;
       if (ratio >= 2 || ratio <= 0.5) {
-        r.issues.push(
+        record.issues.push(
           issue(
             "warn",
             "SHARES_JUMP",
@@ -372,25 +441,25 @@ function validateShares(records: AnnualRecord[]): void {
         );
       }
     }
-    last = { end: r.periodEnd, val: r.sharesOutstanding };
+    last = { end: record.periodEnd, val: record.sharesOutstanding };
   }
 }
 
 /** Two records with the same calendar-year label (e.g. 52/53-week years ending Jan 1 and Dec 30). */
 function validateYearLabels(records: AnnualRecord[]): void {
   const seen = new Map<number, string>();
-  for (const r of records) {
-    const first = seen.get(r.year);
+  for (const record of records) {
+    const first = seen.get(record.year);
     if (first) {
-      r.issues.push(
+      record.issues.push(
         issue(
           "warn",
           "DUPLICATE_YEAR_LABEL",
-          `Year label ${r.year} is also used by the record ending ${first}; key on periodEnd, not year.`,
+          `Year label ${record.year} is also used by the record ending ${first}; key on periodEnd, not year.`,
         ),
       );
     } else {
-      seen.set(r.year, r.periodEnd);
+      seen.set(record.year, record.periodEnd);
     }
   }
 }
@@ -414,14 +483,37 @@ export function buildRecords(
   const ends = [...anchorEnds].sort().slice(-numYears);
 
   const chosen = chooseTags(store, ends);
-  const records = ends.map((end) => buildRecord(store, end, chosen, options));
+  // Decided for the whole window, so the fallback never switches one debt series between SeniorNotes and
+  // LongTermDebt. The floor in findTotalDebt is separate and per period.
+  const allowSeniorNotes = !ends.some((end) =>
+    store.find([...DEBT.longTermNoncurrent, ...DEBT.longTermTotal], DEFAULT_UNIT, end),
+  );
+  const records = ends.map((end) =>
+    buildRecord(store, end, chosen, options, allowSeniorNotes),
+  );
 
-  for (const r of records) r.issues.push(...validateRecord(r));
+  for (const record of records) {
+    if (store.badShareEnds.has(record.periodEnd)) {
+      record.issues.push(
+        issue(
+          "warn",
+          "SHARES_SCALE",
+          `sharesOutstanding: ignored a filed value for ${record.periodEnd} more than ${SHARES_SCALE_LIMIT}x from the company's typical count (unit scale error).`,
+        ),
+      );
+    }
+    if (store.zeroShareEnds.has(record.periodEnd)) {
+      record.issues.push(
+        issue("warn", "SHARES_ZERO", `sharesOutstanding: ignored a filed value of zero or less for ${record.periodEnd}.`),
+      );
+    }
+    record.issues.push(...validateRecord(record));
+  }
   validateSeries(records, new Date(options.asOf));
   validateShares(records);
   validateYearLabels(records);
-  for (const r of records)
-    r.usable = !r.issues.some((i) => i.level === "error");
+  for (const record of records)
+    record.usable = !record.issues.some((issue) => issue.level === "error");
   return records;
 }
 
@@ -436,9 +528,9 @@ export function latestFirstFiled(
   fields: readonly NumericField[],
 ): string | null {
   let latest: string | null = null;
-  for (const f of fields) {
-    if (record[f] === null) continue;
-    const first = record.provenance[f]?.firstFiled;
+  for (const field of fields) {
+    if (record[field] === null) continue;
+    const first = record.provenance[field]?.firstFiled;
     if (first && (latest === null || first > latest)) latest = first;
   }
   return latest;

@@ -101,20 +101,20 @@ async function main(): Promise<void> {
   console.log(`\nDropped ${result.dropped.length}:`);
   console.table(Object.fromEntries(countsByCode));
   console.table(
-    result.dropped.map((d) => ({
-      ticker: d.ticker,
-      code: d.code,
-      detail: d.detail,
+    result.dropped.map((dropped) => ({
+      ticker: dropped.ticker,
+      code: dropped.code,
+      detail: dropped.detail,
     })),
   );
 
   if (result.alerts.length > 0) {
     console.log("\nAlerts (kept, but worth a look):");
     console.table(
-      result.alerts.map((a) => ({
-        ticker: a.ticker,
-        code: a.code,
-        detail: a.detail,
+      result.alerts.map((alert) => ({
+        ticker: alert.ticker,
+        code: alert.code,
+        detail: alert.detail,
       })),
     );
   }

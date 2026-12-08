@@ -45,7 +45,7 @@ const newAgg = (): Agg => ({
   latestUnusable: [],
   noRecords: [],
   codes: new Map(),
-  filled: Object.fromEntries(NUMERIC_FIELDS.map((f) => [f, 0])),
+  filled: Object.fromEntries(NUMERIC_FIELDS.map((field) => [field, 0])),
   latestIssues: {},
 });
 
@@ -55,32 +55,32 @@ function addCompany(agg: Agg, ticker: string, records: AnnualRecord[]): void {
     agg.noRecords.push(ticker);
     return;
   }
-  for (const r of records) {
+  for (const record of records) {
     agg.records++;
-    if (!r.usable) agg.unusableRecords++;
-    for (const f of NUMERIC_FIELDS) if (r[f] !== null) agg.filled[f]!++;
+    if (!record.usable) agg.unusableRecords++;
+    for (const field of NUMERIC_FIELDS) if (record[field] !== null) agg.filled[field]!++;
     // A record can carry the same code several times (one TAG_GAP per field), so count it once.
-    for (const code of new Set(r.issues.map((i) => i.code))) {
-      let s = agg.codes.get(code);
-      if (!s) agg.codes.set(code, (s = { records: 0, companies: new Set() }));
-      s.records++;
-      s.companies.add(ticker);
+    for (const code of new Set(record.issues.map((issue) => issue.code))) {
+      let stats = agg.codes.get(code);
+      if (!stats) agg.codes.set(code, (stats = { records: 0, companies: new Set() }));
+      stats.records++;
+      stats.companies.add(ticker);
     }
   }
   const newest = records[records.length - 1]!;
-  agg.latestIssues[ticker] = newest.issues.map((i) => i.code);
+  agg.latestIssues[ticker] = newest.issues.map((issue) => issue.code);
   if (!newest.usable) agg.latestUnusable.push(ticker);
 }
 
-const pct = (n: number, d: number) =>
-  d === 0 ? "-" : `${((100 * n) / d).toFixed(1)}%`;
+const pct = (count: number, total: number) =>
+  total === 0 ? "-" : `${((100 * count) / total).toFixed(1)}%`;
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const asOf =
-    args.find((a) => DATE.test(a)) ?? new Date().toISOString().slice(0, 10);
+    args.find((argument) => DATE.test(argument)) ?? new Date().toISOString().slice(0, 10);
   const opt = (name: string) =>
-    args.find((a) => a.startsWith(`--${name}=`))?.split("=")[1];
+    args.find((argument) => argument.startsWith(`--${name}=`))?.split("=")[1];
   const universe = opt("universe") ?? "sp500";
   const numYears = Number(opt("years") ?? 10);
   const jsonPath = opt("json");
@@ -116,7 +116,7 @@ async function main(): Promise<void> {
   const byRoute = new Map<string, number>();
   /** Cells that fallback fills but strict leaves null, per field (industrial only). */
   const recovered: Record<string, number> = Object.fromEntries(
-    NUMERIC_FIELDS.map((f) => [f, 0]),
+    NUMERIC_FIELDS.map((field) => [field, 0]),
   );
   const failures: string[] = [];
   /** Which tag supplied revenue under fallback (industrial), to spot partial tags like SalesRevenueGoodsNet. */
@@ -160,25 +160,25 @@ async function main(): Promise<void> {
     relativeGap: number;
   }[] = [];
 
-  for (const m of members) {
-    byRoute.set(m.route, (byRoute.get(m.route) ?? 0) + 1);
+  for (const member of members) {
+    byRoute.set(member.route, (byRoute.get(member.route) ?? 0) + 1);
     try {
-      const rows = await loadFactRows(m.id);
+      const rows = await loadFactRows(member.id);
       const built: Record<Policy, AnnualRecord[]> = {
         strict: buildRecords(rows, { asOf, numYears, tagPolicy: "strict" }),
         fallback: buildRecords(rows, { asOf, numYears, tagPolicy: "fallback" }),
       };
-      for (const p of POLICIES) {
-        addCompany(all[p], m.ticker, built[p]);
-        if (m.route === "industrial")
-          addCompany(industrial[p], m.ticker, built[p]);
+      for (const policy of POLICIES) {
+        addCompany(all[policy], member.ticker, built[policy]);
+        if (member.route === "industrial")
+          addCompany(industrial[policy], member.ticker, built[policy]);
       }
-      if (m.route === "industrial") {
+      if (member.route === "industrial") {
         const newestFallbackRecord = built.fallback[built.fallback.length - 1];
         if (newestFallbackRecord) {
           const { currentAssets, currentLiabilities } = newestFallbackRecord;
           newestCurrentRatios.push({
-            ticker: m.ticker,
+            ticker: member.ticker,
             periodEnd: newestFallbackRecord.periodEnd,
             ratio:
               currentAssets !== null &&
@@ -188,75 +188,75 @@ async function main(): Promise<void> {
                 : null,
           });
         }
-        for (const r of built.fallback) {
-          const tag = r.provenance.revenue?.tags.join("+") ?? "(none)";
-          if (r.revenue === null) {
+        for (const record of built.fallback) {
+          const tag = record.provenance.revenue?.tags.join("+") ?? "(none)";
+          if (record.revenue === null) {
             const periodEnds =
-              missingRevenuePeriodsByTicker.get(m.ticker) ?? [];
-            periodEnds.push(r.periodEnd);
-            missingRevenuePeriodsByTicker.set(m.ticker, periodEnds);
+              missingRevenuePeriodsByTicker.get(member.ticker) ?? [];
+            periodEnds.push(record.periodEnd);
+            missingRevenuePeriodsByTicker.set(member.ticker, periodEnds);
           }
           revenueTagUse.set(tag, (revenueTagUse.get(tag) ?? 0) + 1);
-          const liabilitiesProvenance = r.provenance.totalLiabilities;
+          const liabilitiesProvenance = record.provenance.totalLiabilities;
           if (
             liabilitiesProvenance &&
             !liabilitiesProvenance.derived &&
-            r.totalLiabilities !== null &&
-            r.totalLiabilities > 0 &&
-            r.totalAssets !== null &&
-            r.totalEquity !== null
+            record.totalLiabilities !== null &&
+            record.totalLiabilities > 0 &&
+            record.totalAssets !== null &&
+            record.totalEquity !== null
           ) {
-            const derivedLiabilities = r.totalAssets - r.totalEquity;
+            const derivedLiabilities = record.totalAssets - record.totalEquity;
             liabilityChecks.push({
-              ticker: m.ticker,
-              periodEnd: r.periodEnd,
-              taggedLiabilities: r.totalLiabilities,
+              ticker: member.ticker,
+              periodEnd: record.periodEnd,
+              taggedLiabilities: record.totalLiabilities,
               derivedLiabilities,
               relativeGap:
-                (derivedLiabilities - r.totalLiabilities) / r.totalLiabilities,
+                (derivedLiabilities - record.totalLiabilities) / record.totalLiabilities,
             });
           }
-          const rv = r.provenance.revenue;
-          const gp = r.provenance.grossProfit;
-          if (rv && gp && !gp.derived && r.revenue && r.grossProfit !== null) {
+          const rv = record.provenance.revenue;
+          const gp = record.provenance.grossProfit;
+          if (rv && gp && !gp.derived && record.revenue && record.grossProfit !== null) {
             bothTagged++;
             if (rv.accn !== gp.accn)
               mismatches.push({
-                ticker: m.ticker,
-                periodEnd: r.periodEnd,
+                ticker: member.ticker,
+                periodEnd: record.periodEnd,
                 revenueFiled: rv.filed,
                 grossProfitFiled: gp.filed,
-                margin: Number((r.grossProfit / r.revenue).toFixed(2)),
+                margin: Number((record.grossProfit / record.revenue).toFixed(2)),
               });
           }
-          for (const i of r.issues)
-            if (SUSPECT.has(i.code))
+          for (const issue of record.issues)
+            if (SUSPECT.has(issue.code))
               suspects.push({
-                ticker: m.ticker,
-                periodEnd: r.periodEnd,
-                code: i.code,
+                ticker: member.ticker,
+                periodEnd: record.periodEnd,
+                code: issue.code,
                 revenueTag: tag,
               });
         }
         // Same periods in both policies (anchors do not depend on policy), so compare by index.
-        built.strict.forEach((s, k) => {
-          const f = built.fallback[k];
-          if (!f || f.periodEnd !== s.periodEnd) return;
+        built.strict.forEach((strictRecord, position) => {
+          const fallbackRecord = built.fallback[position];
+          if (!fallbackRecord || fallbackRecord.periodEnd !== strictRecord.periodEnd) return;
           for (const field of NUMERIC_FIELDS)
-            if (s[field] === null && f[field] !== null) recovered[field]!++;
+            if (strictRecord[field] === null && fallbackRecord[field] !== null) recovered[field]!++;
         });
       }
       if (jsonPath) {
-        perCompany[m.ticker] = {
-          route: m.route,
-          strictNewest: all.strict.latestIssues[m.ticker] ?? null,
-          fallbackNewest: all.fallback.latestIssues[m.ticker] ?? null,
+        perCompany[member.ticker] = {
+          route: member.route,
+          strictNewest: all.strict.latestIssues[member.ticker] ?? null,
+          fallbackNewest: all.fallback.latestIssues[member.ticker] ?? null,
           records: built.strict.length,
         };
       }
-    } catch (e) {
+    } catch (error) {
       failures.push(
-        `${m.ticker}: ${e instanceof Error ? e.message : String(e)}`,
+        `${member.ticker}: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }
@@ -270,14 +270,14 @@ async function main(): Promise<void> {
   ] as const) {
     console.log(`\n===== ${label} =====`);
     console.table(
-      POLICIES.map((p) => ({
-        policy: p,
-        companies: agg[p].companies,
-        records: agg[p].records,
-        unusableRecords: agg[p].unusableRecords,
-        unusablePct: pct(agg[p].unusableRecords, agg[p].records),
-        newestUnusable: agg[p].latestUnusable.length,
-        noRecords: agg[p].noRecords.length,
+      POLICIES.map((policy) => ({
+        policy: policy,
+        companies: agg[policy].companies,
+        records: agg[policy].records,
+        unusableRecords: agg[policy].unusableRecords,
+        unusablePct: pct(agg[policy].unusableRecords, agg[policy].records),
+        newestUnusable: agg[policy].latestUnusable.length,
+        noRecords: agg[policy].noRecords.length,
       })),
     );
 
@@ -289,25 +289,25 @@ async function main(): Promise<void> {
     console.table(
       [...codes]
         .map((code) => {
-          const s = agg.strict.codes.get(code);
-          const f = agg.fallback.codes.get(code);
+          const strictStats = agg.strict.codes.get(code);
+          const fallbackStats = agg.fallback.codes.get(code);
           return {
             code,
-            strictRecords: s?.records ?? 0,
-            strictCompanies: s?.companies.size ?? 0,
-            fallbackRecords: f?.records ?? 0,
-            fallbackCompanies: f?.companies.size ?? 0,
+            strictRecords: strictStats?.records ?? 0,
+            strictCompanies: strictStats?.companies.size ?? 0,
+            fallbackRecords: fallbackStats?.records ?? 0,
+            fallbackCompanies: fallbackStats?.companies.size ?? 0,
           };
         })
-        .sort((a, b) => b.strictRecords - a.strictRecords),
+        .sort((first, second) => second.strictRecords - first.strictRecords),
     );
 
     console.log("Field coverage (share of records with a value):");
     console.table(
-      NUMERIC_FIELDS.map((f) => ({
-        field: f,
-        strict: pct(agg.strict.filled[f]!, agg.strict.records),
-        fallback: pct(agg.fallback.filled[f]!, agg.fallback.records),
+      NUMERIC_FIELDS.map((field) => ({
+        field: field,
+        strict: pct(agg.strict.filled[field]!, agg.strict.records),
+        fallback: pct(agg.fallback.filled[field]!, agg.fallback.records),
       })),
     );
   }
@@ -317,15 +317,15 @@ async function main(): Promise<void> {
   );
   console.table(
     Object.entries(recovered)
-      .filter(([, n]) => n > 0)
-      .sort((a, b) => b[1] - a[1])
+      .filter(([, count]) => count > 0)
+      .sort((first, second) => second[1] - first[1])
       .map(([field, cells]) => ({ field, cells })),
   );
 
   console.log("\nRevenue tag used per record, fallback, industrial:");
   console.table(
     [...revenueTagUse.entries()]
-      .sort((x, y) => y[1] - x[1])
+      .sort((first, second) => second[1] - first[1])
       .map(([tag, records]) => ({ tag, records })),
   );
   console.log(
@@ -414,11 +414,11 @@ async function main(): Promise<void> {
     );
   }
 
-  const odd = mismatches.filter((x) => x.margin > 0.9 || x.margin < 0);
+  const odd = mismatches.filter((mismatch) => mismatch.margin > 0.9 || mismatch.margin < 0);
   console.log(
     `\nRevenue and tagged gross profit from DIFFERENT filings: ${mismatches.length} of ${bothTagged} records (fallback, industrial); ${odd.length} of those have an implied gross margin above 90% or below 0:`,
   );
-  console.table(odd.sort((x, y) => y.margin - x.margin).slice(0, 40));
+  console.table(odd.sort((first, second) => second.margin - first.margin).slice(0, 40));
 
   const show = (title: string, list: string[]) =>
     console.log(
@@ -429,7 +429,7 @@ async function main(): Promise<void> {
 
   if (failures.length) {
     console.log(`\nFAILED for ${failures.length} companies:`);
-    for (const f of failures.slice(0, 20)) console.log("  " + f);
+    for (const failure of failures.slice(0, 20)) console.log("  " + failure);
   }
 
   // Look-ahead guard across the whole universe is done in asof-smoke.ts; spot check Home Depot here (TODO 3).
@@ -448,8 +448,8 @@ async function main(): Promise<void> {
 }
 
 main()
-  .catch((e) => {
-    console.error(e);
+  .catch((error) => {
+    console.error(error);
     process.exitCode = 1;
   })
   .finally(() => pool.end());

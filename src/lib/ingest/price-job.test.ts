@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // The job's database and network edges are replaced. Queue, budget, CSV and sync logic are real.
 const mocks = vi.hoisted(() => ({
   ensureBenchmarkCompany: vi.fn(),
+  findCompanyIdByCik: vi.fn(),
   loadFetchStateEntries: vi.fn(),
   loadNewestBarDates: vi.fn(),
   loadRecentRequestTimes: vi.fn(),
@@ -16,6 +17,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("./price-store", () => ({
   ensureBenchmarkCompany: mocks.ensureBenchmarkCompany,
+  findCompanyIdByCik: mocks.findCompanyIdByCik,
   loadFetchStateEntries: mocks.loadFetchStateEntries,
   loadNewestBarDates: mocks.loadNewestBarDates,
   loadRecentRequestTimes: mocks.loadRecentRequestTimes,
@@ -70,6 +72,7 @@ function arrange(scenario: Scenario = {}) {
   }
 
   mocks.ensureBenchmarkCompany.mockResolvedValue(SPY_ID);
+  mocks.findCompanyIdByCik.mockResolvedValue(SPY_ID);
   mocks.loadFetchStateEntries.mockResolvedValue(
     (scenario.fetchState ?? []).map((entry) => ({
       symbol: entry.symbol,
@@ -180,6 +183,25 @@ describe("runPriceJob: dry run", () => {
     expect(mocks.logRequest).not.toHaveBeenCalled();
     expect(summary.requested).toBe(0);
     expect(summary.queued).toBe(4); // SPY and three symbols
+  });
+
+  it("takes the target date from the stored SPY bar (issue 40)", async () => {
+    arrange({ newest: { SPY: "2026-12-08", AAA: "2026-12-08", BBB: "2026-12-07" } });
+    const log = vi.fn();
+    await runPriceJob(fakeDb, baseOptions({ execute: false, log }));
+    const queueLine = log.mock.calls.map((call) => String(call[0])).find((line) => line.startsWith("Queue:"));
+    // SPY, BBB and CCC need a fetch. AAA already has the target bar.
+    expect(queueLine).toContain("about 3 to fetch (target date 2026-12-08,");
+    expect(mocks.ensureBenchmarkCompany).not.toHaveBeenCalled();
+    expect(mocks.findCompanyIdByCik).toHaveBeenCalledWith(expect.anything(), 884394);
+  });
+
+  it("says the target date is unknown when SPY has no company row", async () => {
+    arrange();
+    mocks.findCompanyIdByCik.mockResolvedValue(null);
+    const log = vi.fn();
+    await runPriceJob(fakeDb, baseOptions({ execute: false, log }));
+    expect(log.mock.calls.map((call) => String(call[0])).join("\n")).toContain("target date unknown");
   });
 });
 

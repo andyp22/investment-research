@@ -62,7 +62,7 @@ Work so far covers data ingestion and a fundamentals-only quality score. The scr
 
    ```bash
    pnpm dev       # http://localhost:3000
-   pnpm verify    # tests and typecheck
+   pnpm verify    # tests, typecheck and lint
    ```
 
 ## Backup and restore
@@ -84,6 +84,8 @@ It writes three files per run, named with a timestamp:
 Daily files older than 14 days (`KEEP_DAYS`) are deleted. Backups made on the 1st of a month are kept.
 
 Before it dumps anything, the script compares the Postgres server it would dump with the server the app connects to (`scripts/db-identity.ts`). If they differ, it stops with "not the app database" and writes no file. This can happen when WSL reaches two Docker engines (the native `dockerd` and Docker Desktop's). Keep Docker Desktop's WSL integration off for Ubuntu. The manifest records the server's `system_identifier`.
+
+The script also refuses when `companies` or `price_daily` has 0 rows, or when the count fails. Matching identities do not prove the database has data: if the app and `docker compose` both reach the same stale engine, they agree and an empty copy would be backed up (the 2026-12-05 incident). A side effect: `pnpm run db:reset` stops at its backup step on an empty or half-built database, because the backup comes first. To reset such a database, first check which Docker engine `docker compose` reaches (`ls -l /var/run/docker.sock` should show the native `dockerd`), because `down -v` deletes that engine's volume. Then skip the script and run the steps by hand: `docker compose down -v && docker compose up -d && pnpm run db:push`, then re-create the read-only role. Only do this when you have checked that nothing in the database is worth keeping.
 
 **Test a restore** into a scratch database. Do this first, and it does not touch live data. The scratch database lives in the live cluster, where the read-only role already exists. To restore into a new, empty cluster instead, create that role first (see "Restore for real"):
 
@@ -132,7 +134,7 @@ Tests are written test first. Every test must be able to fail, and a bug claim n
 | Command | What it runs | Needs Docker |
 | --- | --- | --- |
 | `pnpm test` | Unit tests. Skips `*.integration.test.ts`. | No |
-| `pnpm verify` | Unit tests and the typecheck. | No |
+| `pnpm verify` | Unit tests, the typecheck and lint. | No |
 | `pnpm test:coverage` | Unit tests with a coverage report for `src/lib`. HTML is in `coverage/`. | No |
 | `pnpm test:integration` | Integration tests against the test database. | Yes |
 
@@ -174,7 +176,7 @@ Code under test that imports `src/lib/db` (for example `asof-db.ts` and `snapsho
 
 Each test starts with empty tables, so insert the rows the test needs. Integration test files run one at a time because they share one database. `src/lib/db/test-db.integration.test.ts` is a working example.
 
-**Safety:** `connectTestDb()` and `drizzle.test.config.ts` call `assertSafeTestDatabaseUrl` (`src/lib/db/test-db-guard.ts`) before they connect. It refuses a URL with a query string (it could override the host and port), a host that is not local, and any database name that does not end in `_test`. It also refuses the same server and port as `DATABASE_URL`, but only when that variable is set in the shell. Tests do not load `.env.local`, so this check usually has nothing to compare, and the local-host and `_test` checks do the work (known issue 43). The test database config never reads `.env.local`. Do not point `TEST_DATABASE_URL` at the real database: the tests would wipe it, and the guard exists to stop that.
+**Safety:** `connectTestDb()` and `drizzle.test.config.ts` call `assertSafeTestDatabaseUrl` (`src/lib/db/test-db-guard.ts`) before they connect. It refuses a URL with a query string (it could override the host and port), a host that is not local, and any database name that does not end in `_test`. It always refuses port 5432, the production port, so it does not depend on `DATABASE_URL`. Tests do not load `.env.local`, so that variable is usually unset. When it is set, the guard also refuses the same machine and port, and it treats `localhost`, `127.0.0.1` and `[::1]` as one machine. The test database config never reads `.env.local`. Any CI Postgres service for these tests must not use port 5432, or the guard refuses it. Do not point `TEST_DATABASE_URL` at the real database: the tests would wipe it, and the guard exists to stop that.
 
 **Not covered:** a production-sized dataset. The test database holds only what a test inserts.
 
